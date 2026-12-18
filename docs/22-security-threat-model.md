@@ -1,0 +1,43 @@
+# 22 — Security Architecture & Threat Model
+
+> **Visual Reference:** See [diagrams/security-trust-boundaries.md](./diagrams/security-trust-boundaries.md) and [ADR-008](./decisions/ADR-008-permission-aware-graph-and-tenant-isolation.md).
+
+## 1. Non-Negotiable Security Invariants
+
+1. **Trusted Identity Only:** `accountId` and `cloudId` are derived exclusively from Forge server-side invocation context — NEVER from client requests or LLM tool parameters.
+2. **Deterministic Final Authority:** LLMs (Rovo/MCP) NEVER approve actions, publish policies, or override verdicts.
+3. **Installation Tenant Isolation:** Per-installation Forge SQL + KVS plus defense-in-depth `cloud_id` assertions on every query.
+4. **Least-Privilege Context Split:** `api.asUser()` for all interactive reads, permission checks, and Jira mutations; `api.asApp()` strictly restricted to background sync/triggers with mandatory `asUser()` visibility filtering before any user-facing output.
+5. **Fail-Closed Unknowns:** Missing, stale, or restricted required evidence evaluates to `UNKNOWN`, which NEVER silently becomes `ALLOW`.
+6. **Zero Secrets in Repo/Logs:** No Atlassian API tokens, OAuth secrets, or raw credentials in Git, docs, frontend bundles, or `console.log`.
+
+## 2. Comprehensive 21-Threat Matrix
+
+| # | Threat | Attack Vector | Mitigating Control | Residual Risk |
+| :---: | :--- | :--- | :--- | :--- |
+| 1 | **Cross-tenant data exposure** | Querying or leaking another Atlassian site's data | Forge native per-installation DB/KVS isolation + `WHERE cloud_id = ?` assertion on every SQL query. | Platform infrastructure boundary (Atlassian managed). |
+| 2 | **Broken access control** | Non-admin publishes policies or non-reviewer approves releases | Server-side `role_assignments` + `/rest/api/3/mypermissions` verification before every privileged mutation. | Misconfigured role assignment by site admin. |
+| 3 | **Confused-deputy (`asApp` leak)** | User uses graph/simulation to read restricted Security issues synced via `asApp()` | Batched `asUser()` JQL visibility check (`key in (...)`) before returning graph, simulation, remediation, or ledger views; unseen nodes redacted to `RESTRICTED`. | Very brief cache window if issue permission narrowed mid-request (mitigated by live `asUser()` check on every interactive read). |
+| 4 | **Privilege escalation** | Frontend or agent sends `{ callerRole: 'GOVERNANCE_ADMIN' }` | Zod schemas strictly reject identity/role fields; derived solely from Forge context + SQL `role_assignments`. | None within AEGIS boundary. |
+| 5 | **Indirect prompt injection** | Malicious instructions embedded in Jira comments/descriptions or Confluence pages (cf. PromptArmor 2026) | Policy ASTs are declarative JSON; Jira text excluded from default tool output; untrusted strings wrapped in data delimiters; LLM has zero override authority; Confluence extraction creates untrusted `DRAFT` only. | LLM chat prose might still reflect injected phrasing in conversational text, but CANNOT trigger unauthorized state changes. |
+| 6 | **Agent objective drift** | Agent closes open incident or approves release outside intended scope | Typed action schemas + Policy Engine + Butterfly impact + mandatory human approval for `REVIEW` actions + Agent Pause kill switch. | Agents bypassing AEGIS via direct Jira APIs (outside Preventive tier; transparently disclosed). |
+| 7 | **Forged request context** | Tampered iframe postMessage or custom invoke payload | Forge `@forge/bridge` authenticates resolver calls with Atlassian-signed JWT; server reads `req.context` only. | None at app layer. |
+| 8 | **Replay attacks** | Re-submitting an earlier `executeApprovedAction` payload | Single-use approval state (`APPROVED → CONSUMED`) + KVS `idem:act:<hash>` + SQL unique `idempotency_key`. | None. |
+| 9 | **Approval reuse / parameter swap** | Reusing a Staging approval to execute a Production transition | `actionFingerprint` SHA-256 binds `installationId + actionType + targetId + transitionId + parameters + policyBundleHash`. | None. |
+| 10 | **Stale evidence** | Acting on cached graph snapshot after Jira dependency changed | Freshness TTL (`STALE` → `UNKNOWN`) + mandatory live Jira fetch at both request time and execution time. | None for synced/referenced nodes. |
+| 11 | **Concurrent executions** | Two simultaneous requests executing the same approved action | KVS execution lease `lock:exec:<targetNodeId>` (30s TTL) + atomic SQL status transition check (`WHERE status = 'APPROVED'`). | Best-effort KVS check-and-set race if millisecond simultaneous; SQL `UPDATE ... WHERE status='APPROVED'` + affected-rows check acts as final atomic guard! |
+| 12 | **TOCTOU race conditions** | Dependency reopens between approval and execution, or during execution | Dual invalidation: Radar async invalidation + synchronous live revalidation inside `ActionGateway.executeAction()` + post-execution Jira state verification. | **Explicit Residual Risk:** Sub-second window between AEGIS live Jira `GET` and Jira `POST /transitions` (Jira REST API lacks cross-issue conditional transitions). Detected immediately by post-execution check & Radar. |
+| 13 | **Idempotency failures** | Network timeout causes retry that double-transitions an issue | Required `idempotencyKey` persisted in KVS + SQL `UNIQUE(cloud_id, idempotency_key)`. | Caller generating new random key on retry (mitigated by `CONSUMED` approval state). |
+| 14 | **Webhook / event duplication** | Forge at-least-once delivery fires duplicate or out-of-order triggers | KVS `evt:seen:<eventId>` dedupe + live Jira `updated` timestamp monotonicity check + `UNIQUE(cloud_id, dedupe_key)` on findings. | None. |
+| 15 | **Policy tampering** | Unauthorized edit to published policy AST or silent rule weakening | Immutable `policy_versions` rows + `GOVERNANCE_ADMIN` publication gate + `policy_hash` logged in Evidence Ledger. | Compromised site Governance Admin account (logged in tamper-evident Ledger). |
+| 16 | **Data poisoning** | Malicious Jira link spam or fake labels added to bypass policies | Jira's own edit permissions control who modifies Jira issues; AEGIS policies verify authoritative linked issues & independent human reviewers, not mere self-asserted labels. | Insider with legitimate Jira edit rights on Security project (mitigated by Jira audit logs + AEGIS SoD). |
+| 17 | **Untrusted LLM output** | Rovo returns malformed JSON or invalid AST when drafting policy | Strict Zod schema validation on all tool args and drafted ASTs; drafts stay `DRAFT` until human approval. | None. |
+| 18 | **Dependency graph poisoning / cycles** | Cyclic links (`A blocks B blocks A`) causing infinite recursion/OOM | Iterative BFS + 3-color DFS with hard bounds (`maxDepth = 6`, `maxNodes = 250`). | Truncated graph marked `truncated: true` and `UNKNOWN` where incomplete. |
+| 19 | **Sensitive evidence disclosure** | Restricted issue summary/owner leaked via Remediation or Rovo explanation | Redaction runs BEFORE Butterfly/Remediation/Ledger payloads reach UI or Rovo; restricted nodes appear as opaque `RESTRICTED_DEPENDENCY`. | Inference of mere existence of a restricted blocker (unavoidable for fail-closed governance; zero metadata disclosed). |
+| 20 | **DoS / resource exhaustion** | Deep traversals, huge payloads, or runaway agent loops exhausting Forge 25s/512MB/SQL quotas | Hard graph bounds (`depth<=6`, `nodes<=250`), AST depth cap (`<=8`), paginated SQL (`LIMIT <= 100`), KVS per-actor rate limit (`10 req/min`). | High-volume Jira site bursts (mitigated by `governedProjects` scope filtering). |
+| 21 | **Supply-chain vulnerabilities** | Compromised npm packages or legacy CRA vulnerabilities | Minimal curated dependencies, strict lockfile, `npm audit` review, GitHub Actions CI, zero external runtime CDN scripts (Forge CSP enforced). | Standard npm ecosystem risk. |
+
+## 3. Explicit Residual Risks (Honest Disclosure)
+1. **Cross-System Execution Atomicity:** Jira Cloud REST API does not provide distributed locks or multi-issue atomic transactions across AEGIS and Jira; a sub-second concurrent mutation in Jira during `POST /transitions` is theoretically possible and is detected immediately by post-execution verification and Integrity Radar.
+2. **Out-of-Band Direct Jira Mutations:** Unless P1 `jira:workflowValidator` is attached to a specific workflow transition, users or external API clients bypassing AEGIS can still transition issues directly in Jira (covered by Detective tier, not Preventive tier).
+3. **Application-Layer Ledger Immutability:** Hash chaining detects tampering in application storage, but does not constitute hardware WORM storage or certified SOC 2 / ISO 27001 compliance.
