@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
-import { Database, RefreshCw, RotateCcw, Shield, Users } from 'lucide-react';
+import { RotateCcw } from 'lucide-react';
 import type { BootstrapContext, GovernanceRoleAssignment } from '@shared/types';
-import { PrimaryButton, SectionCard, StatusPill } from '@/components/Primitives';
+import { PillInput, PrimaryButton, SectionCard, StatusPill } from '@/components/Primitives';
 
 export function SettingsPage({
   bootstrap,
@@ -19,10 +19,10 @@ export function SettingsPage({
 
   return (
     <div className="space-y-4">
-      {/* MeridianPay Demo Environment Controls */}
       <SectionCard
         title="MeridianPay Flagship Demo Environment"
         subtitle="Explicitly marked synthetic demonstration dataset for reproducible 15-step end-to-end verification."
+        ambientTone="emerald"
         actions={
           <PrimaryButton
             variant="danger"
@@ -37,7 +37,7 @@ export function SettingsPage({
           </PrimaryButton>
         }
       >
-        <div className="text-[12px] space-y-2" style={{ color: 'var(--text-secondary)' }}>
+        <div className="text-[12px] space-y-2.5" style={{ color: 'var(--text-secondary)' }}>
           <p>
             Projects: <code className="font-mono-tabular">REL</code>, <code className="font-mono-tabular">PAY</code>,{' '}
             <code className="font-mono-tabular">INFRA</code>, <code className="font-mono-tabular">SEC</code>,{' '}
@@ -46,7 +46,7 @@ export function SettingsPage({
           </p>
           {resetMessage && (
             <div
-              className="rounded px-3 py-2 text-[11.5px]"
+              className="rounded-2xl px-4 py-2.5 text-[11.5px]"
               style={{ backgroundColor: 'var(--sem-allow-bg)', border: '1px solid var(--sem-allow-border)', color: 'var(--sem-allow-fg)' }}
             >
               {resetMessage}
@@ -55,7 +55,6 @@ export function SettingsPage({
         </div>
       </SectionCard>
 
-      {/* Governance Role Assignments */}
       <SectionCard
         title="Governance Role Assignments (Server-Side Authorization)"
         subtitle="Roles enforced by Approval Service & Policy Studio. Never trusted from client payloads."
@@ -64,21 +63,21 @@ export function SettingsPage({
           <table className="w-full text-left border-collapse text-[12px]">
             <thead>
               <tr style={{ borderBottom: '1px solid var(--border-subtle)', color: 'var(--text-muted)' }}>
-                <th className="py-2 pr-3 font-medium">User</th>
-                <th className="py-2 pr-3 font-medium">Account ID</th>
-                <th className="py-2 pr-3 font-medium">Role</th>
-                <th className="py-2 pr-3 font-medium">Project Scope</th>
-                <th className="py-2 text-right font-medium">Assigned By</th>
+                <th className="py-2.5 pr-3 font-medium">User</th>
+                <th className="py-2.5 pr-3 font-medium">Account ID</th>
+                <th className="py-2.5 pr-3 font-medium">Role</th>
+                <th className="py-2.5 pr-3 font-medium">Project Scope</th>
+                <th className="py-2.5 text-right font-medium">Assigned By</th>
               </tr>
             </thead>
             <tbody className="divide-y" style={{ borderColor: 'var(--border-subtle)' }}>
               {roleAssignments.map((ra) => (
-                <tr key={ra.id}>
-                  <td className="py-2 pr-3 font-medium">{ra.displayName}</td>
-                  <td className="py-2 pr-3 font-mono-tabular text-[11px]" style={{ color: 'var(--text-muted)' }}>{ra.accountId}</td>
-                  <td className="py-2 pr-3"><StatusPill status={ra.role} /></td>
-                  <td className="py-2 pr-3 font-mono-tabular text-[11px]">{ra.projectScope.join(', ')}</td>
-                  <td className="py-2 text-right text-[11.5px]" style={{ color: 'var(--text-secondary)' }}>{ra.assignedBy}</td>
+                <tr key={ra.id} className="transition-colors hover:bg-white/[0.02]">
+                  <td className="py-3 pr-3 font-medium">{ra.displayName}</td>
+                  <td className="py-3 pr-3 font-mono-tabular text-[11px]" style={{ color: 'var(--text-muted)' }}>{ra.accountId}</td>
+                  <td className="py-3 pr-3"><StatusPill status={ra.role} /></td>
+                  <td className="py-3 pr-3 font-mono-tabular text-[11px]">{ra.projectScope.join(', ')}</td>
+                  <td className="py-3 text-right text-[11.5px]" style={{ color: 'var(--text-secondary)' }}>{ra.assignedBy}</td>
                 </tr>
               ))}
             </tbody>
@@ -86,10 +85,9 @@ export function SettingsPage({
         </div>
       </SectionCard>
 
-      {/* Operational Diagnostics & Retention */}
       <div className="grid gap-4 md:grid-cols-2">
         <SectionCard title="Operational Diagnostics & Forge Quotas">
-          <dl className="grid grid-cols-2 gap-2 text-[12px] font-mono-tabular">
+          <dl className="grid grid-cols-2 gap-2.5 text-[12px] font-mono-tabular">
             <dt style={{ color: 'var(--text-muted)' }}>Forge App ID</dt>
             <dd className="truncate">8189a387-d72a-4b40-99ab-79e594cb5ac4</dd>
             <dt style={{ color: 'var(--text-muted)' }}>Runtime</dt>
@@ -102,18 +100,17 @@ export function SettingsPage({
         </SectionCard>
 
         <SectionCard title="Data Retention Policy">
-          <div className="space-y-2 text-[12px]">
+          <div className="space-y-2.5 text-[12px]">
             <label className="block" style={{ color: 'var(--text-secondary)' }}>
               Evidence Ledger Retention (Days)
             </label>
-            <input
+            <PillInput
               type="number"
               min={30}
               max={3650}
               value={retentionDays}
               onChange={(e) => setRetentionDays(Number(e.target.value))}
-              className="rounded px-2.5 py-1.5 font-mono-tabular text-[12px] w-32"
-              style={{ backgroundColor: 'var(--bg-surface)', border: '1px solid var(--border-strong)', color: 'var(--text-primary)' }}
+              className="font-mono-tabular w-36"
             />
             <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
               Hosted Forge SQL & KVS inherit Atlassian site data residency automatically (zero external egress).

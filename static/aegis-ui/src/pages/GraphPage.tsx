@@ -1,18 +1,31 @@
 import React, { useMemo, useState } from 'react';
-import { Activity, Lock, Search } from 'lucide-react';
+import { Activity, Lock, Plus, Search } from 'lucide-react';
 import type { GraphNode, SubgraphView } from '@shared/types';
 import { GraphCanvas } from '@/components/GraphCanvas';
-import { PrimaryButton, ProvenanceBadge, SectionCard, SideDrawer } from '@/components/Primitives';
+import {
+  PillInput,
+  PrimaryButton,
+  ProvenanceBadge,
+  SectionCard,
+  SegmentedPills,
+  SideDrawer,
+} from '@/components/Primitives';
 
 export function GraphPage({
   subgraph,
-  onSimulateNode,
+  projectFilter = 'ALL',
+  searchQuery = '',
+  onChangeFilter,
+  onChangeSearch,
+  onSimulateNodeInNewTab,
 }: {
   subgraph: SubgraphView;
-  onSimulateNode: (issueKey: string) => void;
+  projectFilter?: string;
+  searchQuery?: string;
+  onChangeFilter: (project: string) => void;
+  onChangeSearch: (q: string) => void;
+  onSimulateNodeInNewTab: (issueKey: string) => void;
 }) {
-  const [projectFilter, setProjectFilter] = useState<string>('ALL');
-  const [search, setSearch] = useState('');
   const [selectedNode, setSelectedNode] = useState<GraphNode | null>(null);
 
   const projects = useMemo(
@@ -23,10 +36,10 @@ export function GraphPage({
   const filteredNodes = useMemo(() => {
     return subgraph.nodes.filter((n) => {
       if (projectFilter !== 'ALL' && n.projectKey !== projectFilter) return false;
-      if (search && !`${n.externalKey} ${n.title}`.toLowerCase().includes(search.toLowerCase())) return false;
+      if (searchQuery && !`${n.externalKey} ${n.title}`.toLowerCase().includes(searchQuery.toLowerCase())) return false;
       return true;
     });
-  }, [subgraph.nodes, projectFilter, search]);
+  }, [subgraph.nodes, projectFilter, searchQuery]);
 
   const filteredNodeIds = useMemo(() => new Set(filteredNodes.map((n) => n.id)), [filteredNodes]);
   const filteredEdges = useMemo(
@@ -41,97 +54,84 @@ export function GraphPage({
 
   return (
     <div className="space-y-4">
-      {/* Toolbar */}
-      <div
-        className="flex flex-wrap items-center justify-between gap-3 rounded-md px-3.5 py-2.5"
-        style={{ backgroundColor: 'var(--bg-elevated)', border: '1px solid var(--border-subtle)' }}
-      >
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="relative">
-            <Search className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5" style={{ color: 'var(--text-muted)' }} />
-            <input
+      <div className="bento-card flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-3 px-4 py-3">
+        <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2.5 min-w-0">
+          <div className="relative w-full sm:w-56">
+            <Search className="pointer-events-none absolute left-3 top-2.5 h-3.5 w-3.5" style={{ color: 'var(--text-muted)' }} />
+            <PillInput
               type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Filter key or title..."
-              className="rounded pl-8 pr-3 py-1 text-[12px]"
-              style={{ backgroundColor: 'var(--bg-surface)', border: '1px solid var(--border-subtle)', color: 'var(--text-primary)' }}
+              value={searchQuery}
+              onChange={(e) => onChangeSearch(e.target.value)}
+              placeholder="Search nodes or commitments..."
+              className="pl-9 w-full rounded-full"
             />
           </div>
-          <div className="flex items-center gap-1">
-            {projects.map((p) => (
-              <button
-                key={p}
-                type="button"
-                onClick={() => setProjectFilter(p)}
-                className="rounded px-2 py-1 text-[11px] font-mono-tabular cursor-pointer"
-                style={{
-                  backgroundColor: projectFilter === p ? 'var(--text-primary)' : 'var(--bg-surface)',
-                  color: projectFilter === p ? 'var(--bg-canvas)' : 'var(--text-secondary)',
-                  border: '1px solid var(--border-subtle)',
-                }}
-              >
-                {p}
-              </button>
-            ))}
-          </div>
+
+          <SegmentedPills
+            layoutGroupId="graph-project-filter"
+            value={projectFilter}
+            onChange={onChangeFilter}
+            options={projects.map((p) => ({ value: p, label: p }))}
+          />
         </div>
 
-        <div className="flex items-center gap-3 text-[11.5px] font-mono-tabular" style={{ color: 'var(--text-muted)' }}>
-          <span>Nodes: {filteredNodes.length}</span>
-          <span>Edges: {filteredEdges.length}</span>
+        <div className="flex flex-wrap items-center justify-between sm:justify-end gap-2.5 text-[11.5px] font-mono-tabular" style={{ color: 'var(--text-muted)' }}>
           {subgraph.redactedCount > 0 && (
-            <span className="inline-flex items-center gap-1" style={{ color: 'var(--sem-unknown-fg)' }}>
-              <Lock className="h-3 w-3" /> {subgraph.redactedCount} redacted (permission-scoped)
+            <span className="inline-flex items-center gap-1.5 rounded-full px-3 py-1" style={{ backgroundColor: 'var(--bg-inset)', color: 'var(--sem-unknown-fg)' }}>
+              <Lock className="h-3 w-3" /> {subgraph.redactedCount} redacted
             </span>
           )}
+          <PrimaryButton variant="secondary" size="sm" onClick={() => onSimulateNodeInNewTab('REL-101')}>
+            <Plus className="h-3.5 w-3.5" />
+            New Butterfly Tab
+          </PrimaryButton>
         </div>
       </div>
 
-      {/* Interactive Graph Canvas */}
       <GraphCanvas
         nodes={filteredNodes}
         edges={filteredEdges}
         impactedKeys={impactedKeys}
+        highlightedKeys={['REL-101']}
         onSelectNode={(n) => setSelectedNode(n)}
-        height={520}
+        onQuickSimulate={(key) => onSimulateNodeInNewTab(key)}
+        height={560}
       />
 
-      {/* Node Inspector Drawer */}
       <SideDrawer
         open={Boolean(selectedNode)}
-        title={selectedNode ? `${selectedNode.externalKey} — ${selectedNode.nodeType}` : ''}
+        title={selectedNode ? `${selectedNode.externalKey} · ${selectedNode.nodeType}` : ''}
         subtitle={selectedNode?.projectKey ? `Project ${selectedNode.projectKey}` : undefined}
         onClose={() => setSelectedNode(null)}
       >
         {selectedNode && (
           <div className="space-y-4">
             <div>
-              <p className="text-[13.5px] font-semibold">{selectedNode.title}</p>
-              <div className="mt-2 flex flex-wrap gap-2">
+              <p className="text-[14px] font-semibold">{selectedNode.title}</p>
+              <div className="mt-2.5 flex flex-wrap gap-2">
                 <ProvenanceBadge status={selectedNode.provenance.status} source={selectedNode.provenance.source} />
                 <span
-                  className="rounded px-2 py-0.5 text-[11px] font-mono-tabular"
-                  style={{ backgroundColor: 'var(--bg-surface)', border: '1px solid var(--border-subtle)' }}
+                  className="rounded-full px-3 py-0.5 text-[11px] font-mono-tabular"
+                  style={{ backgroundColor: 'var(--bg-inset)', border: '1px solid var(--border-subtle)' }}
                 >
-                  Status: {selectedNode.statusName ?? 'Unknown'}
+                  {selectedNode.statusName ?? 'Unknown'}
                 </span>
               </div>
             </div>
 
             {selectedNode.provenance.status === 'RESTRICTED' ? (
               <div
-                className="rounded p-3 text-[12px]"
+                className="rounded-2xl p-4 text-[12px]"
                 style={{ backgroundColor: 'var(--sem-unknown-bg)', border: '1px solid var(--sem-unknown-border)' }}
               >
-                <strong>Permission-Aware Redaction Active (ADR-008):</strong> You do not have Jira read permission for this linked issue.
-                Metadata is hidden and policies treat it as Kleene <code className="font-mono-tabular">UNKNOWN</code> (fail-closed).
+                <strong>Permission-Aware Redaction Active (ADR-008):</strong> Caller lacks Jira read permission for this linked issue.
+                Metadata is hidden and mandatory policies evaluate it as Kleene <code className="font-mono-tabular">UNKNOWN</code> (fail-closed).
               </div>
             ) : (
               <>
-                <SectionCard title="Provenance & Metadata">
-                  <dl className="grid grid-cols-2 gap-2 text-[11.5px]">
-                    <dt style={{ color: 'var(--text-muted)' }}>Assignee</dt>
+                <SectionCard title="Verified Provenance">
+                  <dl className="grid grid-cols-2 gap-2.5 text-[12px]">
+                    <dt style={{ color: 'var(--text-muted)' }}>Owner</dt>
                     <dd>{selectedNode.assigneeDisplayName ?? 'Unassigned'}</dd>
                     <dt style={{ color: 'var(--text-muted)' }}>Issue Type</dt>
                     <dd>{selectedNode.issueType ?? '—'}</dd>
@@ -146,12 +146,12 @@ export function GraphPage({
                   variant="primary"
                   className="w-full"
                   onClick={() => {
-                    onSimulateNode(selectedNode.externalKey);
+                    onSimulateNodeInNewTab(selectedNode.externalKey);
                     setSelectedNode(null);
                   }}
                 >
                   <Activity className="h-3.5 w-3.5" />
-                  Open in Butterfly Simulation Lab
+                  Open {selectedNode.externalKey} in New Butterfly Tab
                 </PrimaryButton>
               </>
             )}

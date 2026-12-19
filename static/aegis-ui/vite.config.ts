@@ -18,8 +18,8 @@ export default defineConfig({
     rollupOptions: {
       output: {
         manualChunks: {
-          react: ['react', 'react-dom'],
           xyflow: ['@xyflow/react'],
+          motion: ['motion', 'lucide-react'],
           query: ['@tanstack/react-query'],
         },
       },

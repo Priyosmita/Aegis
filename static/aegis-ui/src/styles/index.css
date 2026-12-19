@@ -3,63 +3,91 @@
 
 :root,
 html[data-color-mode="dark"] {
-  --bg-canvas: #0e0f12;
-  --bg-surface: #14161b;
-  --bg-elevated: #1b1e25;
-  --bg-hover: #21252f;
-  --border-subtle: #252932;
-  --border-strong: #373d4b;
-  --text-primary: #f1f3f7;
-  --text-secondary: #98a0b0;
-  --text-muted: #687082;
-  --accent: #60a5fa;
-  --accent-bg: rgba(96, 165, 250, 0.12);
+  --bg-canvas: #090a0e;
+  --bg-frame: #0e1016;
+  --bg-surface: #13151d;
+  --bg-elevated: #181b24;
+  --bg-inset: #0b0c11;
+  --bg-hover: #212532;
+  --bg-pill: #1e222e;
 
+  --border-subtle: rgba(255, 255, 255, 0.065);
+  --border-strong: rgba(255, 255, 255, 0.13);
+  --border-glow: rgba(196, 181, 253, 0.28);
+
+  --text-primary: #f5f6fa;
+  --text-secondary: #9da4b8;
+  --text-muted: #646b80;
+
+  /* Signature Periwinkle / Lavender accent from Image 2 */
+  --accent: #c4b5fd;
+  --accent-solid: #b9a6ff;
+  --accent-ink: #0f1018;
+  --accent-bg: rgba(196, 181, 253, 0.13);
+
+  /* Semantic luminous tokens */
   --sem-allow-fg: #4ade80;
-  --sem-allow-bg: rgba(34, 197, 94, 0.12);
+  --sem-allow-bg: rgba(74, 222, 128, 0.12);
   --sem-allow-border: rgba(74, 222, 128, 0.28);
 
   --sem-review-fg: #fbbf24;
-  --sem-review-bg: rgba(245, 158, 11, 0.12);
-  --sem-review-border: rgba(251, 191, 36, 0.3);
+  --sem-review-bg: rgba(251, 191, 36, 0.12);
+  --sem-review-border: rgba(251, 191, 36, 0.28);
 
-  --sem-block-fg: #f87171;
-  --sem-block-bg: rgba(239, 68, 68, 0.12);
-  --sem-block-border: rgba(248, 113, 113, 0.3);
+  --sem-block-fg: #fb7185;
+  --sem-block-bg: rgba(251, 113, 133, 0.12);
+  --sem-block-border: rgba(251, 113, 133, 0.3);
 
   --sem-unknown-fg: #94a3b8;
   --sem-unknown-bg: rgba(148, 163, 184, 0.12);
-  --sem-unknown-border: rgba(148, 163, 184, 0.28);
+  --sem-unknown-border: rgba(148, 163, 184, 0.24);
+
+  --card-shadow: 0 14px 34px -12px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.055);
+  --pill-inset-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.55), 0 1px 0 rgba(255, 255, 255, 0.05);
+  --active-tab-shadow: 0 4px 14px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.11);
 }
 
 html[data-color-mode="light"] {
-  --bg-canvas: #ffffff;
-  --bg-surface: #f7f8fa;
+  --bg-canvas: #f1f3f8;
+  --bg-frame: #f8f9fc;
+  --bg-surface: #ffffff;
   --bg-elevated: #ffffff;
-  --bg-hover: #eef0f4;
-  --border-subtle: #e4e6eb;
-  --border-strong: #c8cdd6;
-  --text-primary: #111318;
-  --text-secondary: #525866;
-  --text-muted: #848b99;
-  --accent: #1d4ed8;
-  --accent-bg: rgba(29, 78, 216, 0.08);
+  --bg-inset: #eceff6;
+  --bg-hover: #e6eaf3;
+  --bg-pill: #ffffff;
+
+  --border-subtle: rgba(15, 23, 42, 0.07);
+  --border-strong: rgba(15, 23, 42, 0.14);
+  --border-glow: rgba(109, 40, 217, 0.22);
+
+  --text-primary: #0f121a;
+  --text-secondary: #4e5668;
+  --text-muted: #7c8599;
+
+  --accent: #6d28d9;
+  --accent-solid: #7c3aed;
+  --accent-ink: #ffffff;
+  --accent-bg: rgba(124, 58, 237, 0.1);
 
   --sem-allow-fg: #15803d;
-  --sem-allow-bg: #dcfce7;
-  --sem-allow-border: #bbf7d0;
+  --sem-allow-bg: rgba(22, 163, 74, 0.1);
+  --sem-allow-border: rgba(22, 163, 74, 0.25);
 
   --sem-review-fg: #b45309;
-  --sem-review-bg: #fef3c7;
-  --sem-review-border: #fde68a;
+  --sem-review-bg: rgba(217, 119, 6, 0.11);
+  --sem-review-border: rgba(217, 119, 6, 0.26);
 
-  --sem-block-fg: #b91c1c;
-  --sem-block-bg: #fee2e2;
-  --sem-block-border: #fecaca;
+  --sem-block-fg: #be123c;
+  --sem-block-bg: rgba(225, 29, 72, 0.1);
+  --sem-block-border: rgba(225, 29, 72, 0.25);
 
   --sem-unknown-fg: #475569;
-  --sem-unknown-bg: #f1f5f9;
-  --sem-unknown-border: #cbd5e1;
+  --sem-unknown-bg: rgba(71, 85, 105, 0.1);
+  --sem-unknown-border: rgba(71, 85, 105, 0.22);
+
+  --card-shadow: 0 10px 28px -10px rgba(15, 23, 42, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.8);
+  --pill-inset-shadow: inset 0 1px 3px rgba(15, 23, 42, 0.09);
+  --active-tab-shadow: 0 3px 10px rgba(15, 23, 42, 0.09);
 }
 
 * {
@@ -74,18 +102,50 @@ body,
   min-height: 100vh;
   background-color: var(--bg-canvas);
   color: var(--text-primary);
-  font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, sans-serif;
   font-size: 13px;
-  line-height: 1.45;
+  line-height: 1.5;
   -webkit-font-smoothing: antialiased;
 }
 
 .font-mono-tabular {
-  font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-family: "JetBrains Mono", "SF Mono", ui-monospace, Menlo, Monaco, Consolas, monospace;
   font-variant-numeric: tabular-nums;
 }
 
-/* Custom hairline scrollbars */
+.bento-card {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: 22px;
+  box-shadow: var(--card-shadow);
+}
+
+.capsule-track {
+  background-color: var(--bg-inset);
+  border: 1px solid var(--border-subtle);
+  border-radius: 9999px;
+  box-shadow: var(--pill-inset-shadow);
+}
+
+/* Native <dialog> top-layer scroll containment & backdrop */
+dialog:modal {
+  overscroll-behavior: contain;
+}
+dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+  background: rgba(5, 6, 10, 0.58);
+  backdrop-filter: blur(8px);
+}
+
+/* Hide horizontal scrollbar on tab capsule strip while preserving smooth scroll */
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
@@ -95,24 +155,47 @@ body,
 }
 ::-webkit-scrollbar-thumb {
   background: var(--border-strong);
-  border-radius: 3px;
+  border-radius: 9999px;
 }
 
-/* React Flow theme harmonization */
+/* React Flow Studio Canvas harmonization (Image 3) */
 .react-flow__background {
-  background-color: var(--bg-canvas);
+  background-color: #0b0c10;
+}
+html[data-color-mode="light"] .react-flow__background {
+  background-color: #f3f5fa;
 }
 .react-flow__controls {
   border: 1px solid var(--border-subtle) !important;
-  background: var(--bg-surface) !important;
-  box-shadow: none !important;
+  background: var(--bg-elevated) !important;
+  border-radius: 16px !important;
+  overflow: hidden !important;
+  box-shadow: var(--card-shadow) !important;
 }
 .react-flow__controls-button {
-  background: var(--bg-surface) !important;
+  background: transparent !important;
   border-bottom: 1px solid var(--border-subtle) !important;
   color: var(--text-secondary) !important;
   fill: var(--text-secondary) !important;
 }
 .react-flow__controls-button:hover {
   background: var(--bg-hover) !important;
+}
+.react-flow__edge-textbg {
+  rx: 8px;
+  ry: 8px;
+}
+.react-flow__attribution {
+  display: none !important;
+}
+
+/* Pulse glow for active/impacted dots (opt-in when reduced motion is off) */
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes pulse-glow {
+    0%, 100% { transform: scale(1); opacity: 1; }
+    50% { transform: scale(1.35); opacity: 0.65; }
+  }
+  .dot-pulse {
+    animation: pulse-glow 2.4s ease-in-out infinite;
+  }
 }

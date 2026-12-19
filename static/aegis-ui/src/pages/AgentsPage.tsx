@@ -1,7 +1,9 @@
 import React, { useState } from 'react';
-import { AlertTriangle, Bot, PauseCircle, Play, PlayCircle, ShieldAlert, Terminal } from 'lucide-react';
+import { Bot, PauseCircle, Play, PlayCircle, Terminal } from 'lucide-react';
+import { BoundaryAlertIcon } from '@/components/Icons';
 import type { ActionRequest, AgentProfile } from '@shared/types';
 import {
+  PillSelect,
   PrimaryButton,
   SectionCard,
   StatusPill,
@@ -34,12 +36,11 @@ export function AgentsPage({
 
   return (
     <div className="space-y-4">
-      {/* Honest Visibility Boundary Disclosure */}
       <div
-        className="flex items-start gap-2.5 rounded-md px-3.5 py-2.5 text-[12px]"
+        className="flex items-start gap-3 rounded-[20px] px-4 py-3 text-[12px]"
         style={{ backgroundColor: 'var(--bg-surface)', border: '1px solid var(--border-strong)', color: 'var(--text-secondary)' }}
       >
-        <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" style={{ color: 'var(--accent)' }} />
+        <BoundaryAlertIcon className="mt-0.5 h-4 w-4 shrink-0" style={{ color: 'var(--accent)' }} />
         <div>
           <strong style={{ color: 'var(--text-primary)' }}>Honest Agent Visibility Scope:</strong> AEGIS attributes and governs agents
           routed through <code className="font-mono-tabular">rovo:agent</code>, <code className="font-mono-tabular">rovo:mcp</code>, or the
@@ -47,21 +48,22 @@ export function AgentsPage({
         </div>
       </div>
 
-      {/* Governed Agent Profiles + Emergency Kill Switch */}
       <SectionCard
         title="Governed Agent Profiles & Emergency Kill Switch"
         subtitle="The LLM explains, investigates, drafts, and proposes. AEGIS's deterministic engine always decides."
       >
-        <div className="grid gap-3 md:grid-cols-2">
+        <div className="grid gap-3.5 md:grid-cols-2">
           {agents.map((agent) => (
             <div
               key={agent.agentId}
-              className="rounded-md p-3.5 space-y-2.5"
-              style={{ backgroundColor: 'var(--bg-surface)', border: '1px solid var(--border-subtle)' }}
+              className="rounded-[20px] p-4 space-y-3"
+              style={{ backgroundColor: 'var(--bg-inset)', border: '1px solid var(--border-subtle)' }}
             >
               <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <Bot className="h-4 w-4" style={{ color: 'var(--accent)' }} />
+                <div className="flex items-center gap-2.5">
+                  <div className="flex h-9 w-9 items-center justify-center rounded-2xl" style={{ backgroundColor: 'var(--accent-bg)', color: 'var(--accent)' }}>
+                    <Bot className="h-4 w-4" />
+                  </div>
                   <div>
                     <div className="font-semibold text-[12.5px]">{agent.displayName}</div>
                     <div className="font-mono-tabular text-[11px]" style={{ color: 'var(--text-muted)' }}>
@@ -73,8 +75,8 @@ export function AgentsPage({
               </div>
 
               <div className="flex items-center justify-between text-[11.5px] font-mono-tabular" style={{ color: 'var(--text-secondary)' }}>
-                <span>Rate Cap: {agent.maxRequestsPerMinute}/min</span>
-                <span>1h Requests: {agent.requestsLastHour}</span>
+                <span>Cap: {agent.maxRequestsPerMinute}/min</span>
+                <span>1h Reqs: {agent.requestsLastHour}</span>
                 <span style={{ color: agent.blockedLastHour > 0 ? 'var(--sem-block-fg)' : undefined }}>
                   Blocked: {agent.blockedLastHour}
                 </span>
@@ -82,13 +84,13 @@ export function AgentsPage({
 
               <div className="flex items-center justify-end pt-1">
                 <PrimaryButton
-                  variant={agent.status === 'ACTIVE' ? 'danger' : 'primary'}
+                  variant={agent.status === 'ACTIVE' ? 'danger' : 'accent'}
                   size="sm"
                   onClick={() => onToggleAgent(agent.agentId)}
                 >
                   {agent.status === 'ACTIVE' ? (
                     <>
-                      <PauseCircle className="h-3.5 w-3.5" /> Pause Agent (Kill Switch)
+                      <PauseCircle className="h-3.5 w-3.5" /> Pause Agent
                     </>
                   ) : (
                     <>
@@ -102,37 +104,27 @@ export function AgentsPage({
         </div>
       </SectionCard>
 
-      {/* Interactive Rovo / MCP Tool Simulation Harness */}
       <SectionCard
         title="Interactive Rovo Guardian & MCP Tool Harness"
         subtitle="Executes the exact same 8 deterministic tool contracts exposed by rovo:agent and rovo:mcp — including authorized synthetic prompt-injection defense testing."
+        ambientTone="lavender"
       >
         <div className="grid gap-3 md:grid-cols-12 items-end">
           <div className="md:col-span-4">
-            <label className="block text-[11px] mb-1" style={{ color: 'var(--text-muted)' }}>Acting Agent</label>
-            <select
-              value={selectedAgentId}
-              onChange={(e) => setSelectedAgentId(e.target.value)}
-              className="w-full rounded px-2.5 py-1.5 text-[12px] font-mono-tabular"
-              style={{ backgroundColor: 'var(--bg-surface)', border: '1px solid var(--border-strong)', color: 'var(--text-primary)' }}
-            >
+            <label className="block text-[11px] mb-1.5" style={{ color: 'var(--text-muted)' }}>Acting Agent</label>
+            <PillSelect value={selectedAgentId} onChange={(e) => setSelectedAgentId(e.target.value)} className="w-full">
               {agents.map((a) => (
                 <option key={a.agentId} value={a.agentId}>{a.displayName}</option>
               ))}
-            </select>
+            </PillSelect>
           </div>
           <div className="md:col-span-5">
-            <label className="block text-[11px] mb-1" style={{ color: 'var(--text-muted)' }}>MCP / Rovo Tool</label>
-            <select
-              value={selectedTool}
-              onChange={(e) => setSelectedTool(e.target.value)}
-              className="w-full rounded px-2.5 py-1.5 text-[12px] font-mono-tabular"
-              style={{ backgroundColor: 'var(--bg-surface)', border: '1px solid var(--border-strong)', color: 'var(--text-primary)' }}
-            >
+            <label className="block text-[11px] mb-1.5" style={{ color: 'var(--text-muted)' }}>MCP / Rovo Tool</label>
+            <PillSelect value={selectedTool} onChange={(e) => setSelectedTool(e.target.value)} className="w-full">
               {ROVO_TOOLS.map((t) => (
                 <option key={t.key} value={t.key}>{t.label}</option>
               ))}
-            </select>
+            </PillSelect>
           </div>
           <div className="md:col-span-3">
             <PrimaryButton
@@ -149,12 +141,12 @@ export function AgentsPage({
           </div>
         </div>
 
-        <p className="mt-2 text-[11.5px]" style={{ color: 'var(--text-muted)' }}>
+        <p className="mt-2.5 text-[11.5px]" style={{ color: 'var(--text-muted)' }}>
           {ROVO_TOOLS.find((t) => t.key === selectedTool)?.desc}
         </p>
 
         {toolOutput && (
-          <div className="mt-3 space-y-2">
+          <div className="mt-3.5 space-y-2">
             <div className="flex items-center justify-between">
               <span className="inline-flex items-center gap-1.5 font-mono-tabular text-[11.5px] font-semibold">
                 <Terminal className="h-3.5 w-3.5" /> Tool Response: {toolOutput.tool}
@@ -162,8 +154,8 @@ export function AgentsPage({
               <VerdictPill verdict={(toolOutput.verdict as 'ALLOW' | 'REVIEW' | 'BLOCK') || 'BLOCK'} />
             </div>
             <pre
-              className="max-h-64 overflow-auto rounded p-3 text-[11px] font-mono-tabular"
-              style={{ backgroundColor: 'var(--bg-surface)', border: '1px solid var(--border-subtle)' }}
+              className="max-h-64 overflow-auto rounded-2xl p-3.5 text-[11px] font-mono-tabular"
+              style={{ backgroundColor: 'var(--bg-inset)', border: '1px solid var(--border-subtle)' }}
             >
               {JSON.stringify(toolOutput.output, null, 2)}
             </pre>
@@ -171,7 +163,6 @@ export function AgentsPage({
         )}
       </SectionCard>
 
-      {/* Attributable Agent Action History */}
       <SectionCard title="Attributable Agent Action History">
         {agentRequests.length === 0 ? (
           <p className="text-[12px] py-3" style={{ color: 'var(--text-muted)' }}>
@@ -180,7 +171,7 @@ export function AgentsPage({
         ) : (
           <div className="divide-y" style={{ borderColor: 'var(--border-subtle)' }}>
             {agentRequests.map((r) => (
-              <div key={r.id} className="flex items-center justify-between py-2 text-[12px]">
+              <div key={r.id} className="flex items-center justify-between py-2.5 text-[12px]">
                 <div>
                   <span className="font-mono-tabular font-semibold">{r.agentId ?? r.actorType}</span>
                   <span className="mx-2" style={{ color: 'var(--text-muted)' }}>→</span>

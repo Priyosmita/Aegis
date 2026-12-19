@@ -1,8 +1,10 @@
 import React, { useState } from 'react';
-import { Activity, AlertTriangle, ArrowUpRight, CheckCircle2, ExternalLink, RefreshCw, Shield, Zap } from 'lucide-react';
+import { AlertTriangle, ArrowUpRight, CheckCircle2, RefreshCw, X } from 'lucide-react';
 import type { ActionRequest, GraphNode, IntegrityFinding, SimulationResult } from '@shared/types';
+import { AegisMark, AirlockGateIcon, BifurcateIcon } from '@/components/Icons';
 import {
   FingerprintChip,
+  PillSelect,
   PrimaryButton,
   ProvenanceBadge,
   StatusPill,
@@ -19,6 +21,7 @@ export function IssuePanelView({
   onRequestTransition,
   onSimulateDependencyFlip,
   onOpenGlobal,
+  onClose,
 }: {
   issueKey: string;
   node: GraphNode;
@@ -29,6 +32,7 @@ export function IssuePanelView({
   onRequestTransition: (key: string, transition: string, rationale: string) => void;
   onSimulateDependencyFlip: (key: string, statusName: string, category: 'indeterminate' | 'done') => void;
   onOpenGlobal?: () => void;
+  onClose?: () => void;
 }) {
   const [targetTransition, setTargetTransition] = useState('Approved');
   const [sim, setSim] = useState<SimulationResult>(() => onSimulate(issueKey, 'Approved'));
@@ -42,44 +46,64 @@ export function IssuePanelView({
   };
 
   return (
-    <div className="mx-auto max-w-2xl p-4 space-y-3" style={{ backgroundColor: 'var(--bg-canvas)' }}>
-      {/* Header Bar */}
-      <div
-        className="flex items-center justify-between rounded-md px-3.5 py-2.5"
-        style={{ backgroundColor: 'var(--bg-surface)', border: '1px solid var(--border-subtle)' }}
-      >
-        <div className="flex items-center gap-2.5">
+    <div
+      className="mx-auto w-full max-w-2xl rounded-[26px] p-3.5 sm:p-5 space-y-3.5 sm:space-y-4"
+      style={{
+        backgroundColor: 'var(--bg-frame)',
+        border: '1px solid var(--border-strong)',
+        boxShadow: '0 28px 72px rgba(0, 0, 0, 0.65)',
+      }}
+      onClick={(e) => e.stopPropagation()}
+    >
+      <div className="bento-card flex flex-wrap items-center justify-between gap-3 px-4 py-3.5">
+        <div className="flex items-center gap-3 min-w-0">
           <div
-            className="flex h-6 w-6 items-center justify-center rounded"
-            style={{ backgroundColor: 'var(--text-primary)', color: 'var(--bg-canvas)' }}
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl"
+            style={{ backgroundColor: 'var(--accent-solid)', color: 'var(--accent-ink)' }}
           >
-            <Shield className="h-3.5 w-3.5" />
+            <AegisMark className="h-5 w-5" />
           </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="font-mono-tabular text-[12.5px] font-semibold">{node.externalKey}</span>
-              <span className="text-[11.5px]" style={{ color: 'var(--text-muted)' }}>
-                {node.statusName}
-              </span>
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="font-mono-tabular text-[13px] font-semibold">{node.externalKey}</span>
+              <StatusPill status={node.statusName ?? 'Open'} />
               <ProvenanceBadge status={node.provenance.status} source={node.provenance.source} />
             </div>
-            <p className="text-[11.5px] truncate max-w-md" style={{ color: 'var(--text-secondary)' }}>
+            <p className="mt-0.5 text-[12px] truncate max-w-md" style={{ color: 'var(--text-secondary)' }}>
               {node.title}
             </p>
           </div>
         </div>
-        {onOpenGlobal && (
-          <PrimaryButton variant="secondary" size="sm" onClick={onOpenGlobal}>
-            Full Console
-            <ArrowUpRight className="h-3.5 w-3.5" />
-          </PrimaryButton>
-        )}
+
+        <div className="flex items-center gap-2">
+          {onOpenGlobal && (
+            <PrimaryButton variant="secondary" size="sm" onClick={onOpenGlobal}>
+              Full Workspace
+              <ArrowUpRight className="h-3.5 w-3.5" />
+            </PrimaryButton>
+          )}
+          {onClose && (
+            <button
+              type="button"
+              onClick={onClose}
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full cursor-pointer transition-colors hover:bg-white/10"
+              style={{
+                backgroundColor: 'var(--bg-inset)',
+                border: '1px solid var(--border-subtle)',
+                color: 'var(--text-secondary)',
+              }}
+              title="Close Issue Panel (Esc)"
+              aria-label="Close Issue Panel"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          )}
+        </div>
       </div>
 
-      {/* Prominent Stale Approval Alert Banner */}
       {latestReq?.status === 'STALE' && (
         <div
-          className="rounded-md p-3 text-[12px]"
+          className="rounded-[20px] p-4 text-[12px]"
           style={{
             backgroundColor: 'var(--sem-block-bg)',
             border: '1px solid var(--sem-block-border)',
@@ -93,7 +117,7 @@ export function IssuePanelView({
           <p className="mt-1 opacity-90">
             {latestReq.approvals[0]?.invalidationReason ?? 'Underlying dependency drifted after approval was granted.'}
           </p>
-          <div className="mt-2 flex flex-wrap gap-2">
+          <div className="mt-2.5 flex flex-wrap gap-2">
             <FingerprintChip label="Approved FP" hash={latestReq.evidenceFingerprint} />
             {latestReq.liveEvidenceFingerprint && (
               <FingerprintChip label="Live FP" hash={latestReq.liveEvidenceFingerprint} drifted />
@@ -102,38 +126,26 @@ export function IssuePanelView({
         </div>
       )}
 
-      {/* Governance Verdict & Quick Actions Card */}
-      <div
-        className="rounded-md p-3.5 space-y-3"
-        style={{ backgroundColor: 'var(--bg-elevated)', border: '1px solid var(--border-subtle)' }}
-      >
+      <div className="bento-card p-4 space-y-3.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <span className="text-[11px] uppercase tracking-wider font-semibold" style={{ color: 'var(--text-muted)' }}>
-              Proposed Transition
-            </span>
-            <select
+          <div className="flex flex-wrap items-center gap-2.5">
+            <PillSelect
               value={targetTransition}
               onChange={(e) => {
                 setTargetTransition(e.target.value);
                 setSim(onSimulate(issueKey, e.target.value));
               }}
-              className="rounded px-2 py-1 text-[12px] font-mono-tabular"
-              style={{ backgroundColor: 'var(--bg-surface)', border: '1px solid var(--border-strong)', color: 'var(--text-primary)' }}
             >
-              <option value="Approved">Approved</option>
-              <option value="Released">Released</option>
-              <option value="Done">Done</option>
-            </select>
+              <option value="Approved">→ Approved</option>
+              <option value="Released">→ Released</option>
+              <option value="Done">→ Done</option>
+            </PillSelect>
             <VerdictPill verdict={sim.verdict} />
           </div>
           <div className="flex items-center gap-2">
-            <span className="text-[11px] font-mono-tabular" style={{ color: 'var(--text-muted)' }}>
-              Risk: <strong style={{ color: 'var(--text-primary)' }}>{sim.riskScore}/100</strong>
-            </span>
             <PrimaryButton variant="secondary" size="sm" onClick={handleRunSim}>
-              <Activity className="h-3.5 w-3.5" />
-              Re-Simulate
+              <BifurcateIcon className="h-3.5 w-3.5" />
+              Simulate
             </PrimaryButton>
             <PrimaryButton
               variant="primary"
@@ -143,22 +155,21 @@ export function IssuePanelView({
                 handleRunSim();
               }}
             >
-              <Zap className="h-3.5 w-3.5" />
-              Request Governed Action
+              <AirlockGateIcon className="h-3.5 w-3.5" />
+              Request Action
             </PrimaryButton>
           </div>
         </div>
 
-        {/* Policy Summary Pills */}
-        <div className="space-y-1.5">
+        <div className="space-y-2">
           {sim.policyResults.map((pr) => (
             <div
               key={pr.policyId}
-              className="flex items-center justify-between rounded px-2.5 py-1.5 text-[11.5px]"
-              style={{ backgroundColor: 'var(--bg-surface)', border: '1px solid var(--border-subtle)' }}
+              className="flex items-center justify-between gap-2 rounded-2xl px-3.5 py-2 text-[11.5px]"
+              style={{ backgroundColor: 'var(--bg-inset)', border: '1px solid var(--border-subtle)' }}
             >
               <div className="flex items-center gap-2 min-w-0">
-                <span className="font-mono-tabular font-semibold">{pr.policySlug}</span>
+                <span className="font-mono-tabular font-semibold shrink-0">{pr.policySlug}</span>
                 <span className="truncate" style={{ color: 'var(--text-secondary)' }}>
                   {pr.summary}
                 </span>
@@ -168,9 +179,8 @@ export function IssuePanelView({
           ))}
         </div>
 
-        {/* Active Request / Findings Strip */}
         <div
-          className="flex flex-wrap items-center justify-between gap-2 pt-2 text-[11.5px]"
+          className="flex flex-wrap items-center justify-between gap-2 pt-2.5 text-[11.5px]"
           style={{ borderTop: '1px solid var(--border-subtle)' }}
         >
           <div className="flex items-center gap-2">
@@ -191,39 +201,10 @@ export function IssuePanelView({
         </div>
       </div>
 
-      {/* Remediation Preview */}
-      {sim.remediationPlan.paths[0] && (
-        <div
-          className="rounded-md p-3 space-y-2"
-          style={{ backgroundColor: 'var(--bg-surface)', border: '1px solid var(--border-subtle)' }}
-        >
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
-              Remediation Path
-            </span>
-            <FingerprintChip label="Evidence" hash={sim.evidenceFingerprint} />
-          </div>
-          <ol className="space-y-1 text-[12px]">
-            {sim.remediationPlan.paths[0].steps.map((step) => (
-              <li key={step.order} className="flex items-start gap-2">
-                <span className="font-mono-tabular text-[11px] font-semibold" style={{ color: 'var(--accent)' }}>
-                  {step.order}.
-                </span>
-                <span style={{ color: 'var(--text-secondary)' }}>{step.description}</span>
-              </li>
-            ))}
-          </ol>
-        </div>
-      )}
-
-      {/* Local Demo Helper Strip */}
       {sec42 && (
-        <div
-          className="flex items-center justify-between rounded-md px-3 py-2 text-[11.5px]"
-          style={{ backgroundColor: 'var(--bg-surface)', border: '1px dashed var(--border-strong)' }}
-        >
+        <div className="bento-card flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-[11.5px]">
           <span style={{ color: 'var(--text-secondary)' }}>
-            Demo Dependency <strong className="font-mono-tabular">SEC-42</strong> is currently{' '}
+            Blocker <strong className="font-mono-tabular">SEC-42</strong> is{' '}
             <strong className="font-mono-tabular">{sec42.statusName}</strong>
           </span>
           {sec42.statusCategory === 'done' ? (
@@ -236,11 +217,11 @@ export function IssuePanelView({
               }}
             >
               <RefreshCw className="h-3 w-3" />
-              Simulate Reopen SEC-42
+              Reopen SEC-42
             </PrimaryButton>
           ) : (
             <PrimaryButton
-              variant="secondary"
+              variant="accent"
               size="sm"
               onClick={() => {
                 onSimulateDependencyFlip('SEC-42', 'Done', 'done');
@@ -248,7 +229,7 @@ export function IssuePanelView({
               }}
             >
               <CheckCircle2 className="h-3 w-3" />
-              Resolve SEC-42 → Done
+              Resolve SEC-42
             </PrimaryButton>
           )}
         </div>

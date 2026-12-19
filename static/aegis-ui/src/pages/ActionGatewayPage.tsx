@@ -1,10 +1,13 @@
 import React, { useState } from 'react';
-import { Activity, AlertTriangle, CheckCircle2, Play, ShieldAlert, Zap } from 'lucide-react';
+import { CheckCircle2, Play } from 'lucide-react';
+import { AirlockGateIcon, BifurcateIcon } from '@/components/Icons';
 import type { ActionRequest, ActionType, GraphNode } from '@shared/types';
 import {
   EmptyState,
   ErrorBanner,
   FingerprintChip,
+  PillInput,
+  PillSelect,
   PrimaryButton,
   SectionCard,
   StatusPill,
@@ -17,7 +20,7 @@ export function ActionGatewayPage({
   requests,
   onRequestAction,
   onExecuteAction,
-  onInspectSimulation,
+  onInspectSimulationInNewTab,
 }: {
   nodes: GraphNode[];
   requests: ActionRequest[];
@@ -30,7 +33,7 @@ export function ActionGatewayPage({
     agentId?: string;
   }) => void;
   onExecuteAction: (requestId: string, actorType: ActionRequest['actorType'], agentId?: string) => { ok: boolean; message: string };
-  onInspectSimulation: (issueKey: string) => void;
+  onInspectSimulationInNewTab: (issueKey: string) => void;
 }) {
   const selectable = nodes.filter((n) => n.provenance.status !== 'RESTRICTED');
   const [targetKey, setTargetKey] = useState('REL-101');
@@ -54,64 +57,43 @@ export function ActionGatewayPage({
 
   return (
     <div className="space-y-4">
-      {/* Request Submission Form */}
       <SectionCard
         title="Submit Governed Action Request"
-        subtitle="12-stage lifecycle: AuthZ → Intent Validation → Fresh Evidence → Butterfly Simulation → 3-Valued Policy → Approval → Live Revalidation → Verified Jira Execution."
+        subtitle="12-stage lifecycle: AuthZ → Intent Validation → Fresh Evidence → Butterfly → 3-Valued Policy → Approval → Live Revalidation → Verified Execution."
+        ambientTone="lavender"
       >
         <form onSubmit={handleSubmit} className="grid gap-3 md:grid-cols-12 items-end">
           <div className="md:col-span-2">
-            <label className="block text-[11px] mb-1" style={{ color: 'var(--text-muted)' }}>Target Issue</label>
-            <select
-              value={targetKey}
-              onChange={(e) => setTargetKey(e.target.value)}
-              className="w-full rounded px-2.5 py-1.5 text-[12px] font-mono-tabular"
-              style={{ backgroundColor: 'var(--bg-surface)', border: '1px solid var(--border-strong)', color: 'var(--text-primary)' }}
-            >
+            <label className="block text-[11px] mb-1.5" style={{ color: 'var(--text-muted)' }}>Target Issue</label>
+            <PillSelect value={targetKey} onChange={(e) => setTargetKey(e.target.value)} className="w-full">
               {selectable.map((n) => (
                 <option key={n.id} value={n.externalKey}>{n.externalKey}</option>
               ))}
-            </select>
+            </PillSelect>
           </div>
           <div className="md:col-span-2">
-            <label className="block text-[11px] mb-1" style={{ color: 'var(--text-muted)' }}>Transition</label>
-            <select
-              value={transitionName}
-              onChange={(e) => setTransitionName(e.target.value)}
-              className="w-full rounded px-2.5 py-1.5 text-[12px] font-mono-tabular"
-              style={{ backgroundColor: 'var(--bg-surface)', border: '1px solid var(--border-strong)', color: 'var(--text-primary)' }}
-            >
+            <label className="block text-[11px] mb-1.5" style={{ color: 'var(--text-muted)' }}>Transition</label>
+            <PillSelect value={transitionName} onChange={(e) => setTransitionName(e.target.value)} className="w-full">
               <option value="Approved">Approved</option>
               <option value="Released">Released</option>
               <option value="Closed">Closed</option>
-            </select>
+            </PillSelect>
           </div>
           <div className="md:col-span-2">
-            <label className="block text-[11px] mb-1" style={{ color: 'var(--text-muted)' }}>Actor Channel</label>
-            <select
-              value={actorType}
-              onChange={(e) => setActorType(e.target.value as ActionRequest['actorType'])}
-              className="w-full rounded px-2.5 py-1.5 text-[12px] font-mono-tabular"
-              style={{ backgroundColor: 'var(--bg-surface)', border: '1px solid var(--border-strong)', color: 'var(--text-primary)' }}
-            >
+            <label className="block text-[11px] mb-1.5" style={{ color: 'var(--text-muted)' }}>Actor Channel</label>
+            <PillSelect value={actorType} onChange={(e) => setActorType(e.target.value as ActionRequest['actorType'])} className="w-full">
               <option value="MCP_AGENT">MCP_AGENT</option>
               <option value="ROVO_AGENT">ROVO_AGENT</option>
               <option value="HUMAN">HUMAN</option>
-            </select>
+            </PillSelect>
           </div>
           <div className="md:col-span-4">
-            <label className="block text-[11px] mb-1" style={{ color: 'var(--text-muted)' }}>Rationale (Never Parsed as Override)</label>
-            <input
-              value={rationale}
-              onChange={(e) => setRationale(e.target.value)}
-              required
-              className="w-full rounded px-2.5 py-1.5 text-[12px]"
-              style={{ backgroundColor: 'var(--bg-surface)', border: '1px solid var(--border-subtle)', color: 'var(--text-primary)' }}
-            />
+            <label className="block text-[11px] mb-1.5" style={{ color: 'var(--text-muted)' }}>Rationale (Never Parsed as Override)</label>
+            <PillInput value={rationale} onChange={(e) => setRationale(e.target.value)} required className="w-full" />
           </div>
           <div className="md:col-span-2">
             <PrimaryButton type="submit" variant="primary" className="w-full">
-              <Zap className="h-3.5 w-3.5" />
+              <AirlockGateIcon className="h-3.5 w-3.5" />
               Request Action
             </PrimaryButton>
           </div>
@@ -121,7 +103,7 @@ export function ActionGatewayPage({
       {feedback && (
         feedback.ok ? (
           <div
-            className="flex items-center gap-2 rounded-md px-3.5 py-2.5 text-[12px]"
+            className="flex items-center gap-2.5 rounded-2xl px-4 py-3 text-[12px]"
             style={{ backgroundColor: 'var(--sem-allow-bg)', border: '1px solid var(--sem-allow-border)', color: 'var(--sem-allow-fg)' }}
           >
             <CheckCircle2 className="h-4 w-4 shrink-0" />
@@ -132,7 +114,6 @@ export function ActionGatewayPage({
         )
       )}
 
-      {/* Action Requests Queue */}
       <SectionCard title="Action Gateway Queue & Live Revalidation" subtitle="Executing an approved request triggers synchronous live Jira revalidation against the bound evidenceFingerprint.">
         {requests.length === 0 ? (
           <EmptyState
@@ -146,29 +127,29 @@ export function ActionGatewayPage({
               return (
                 <div
                   key={req.id}
-                  className="rounded-md p-3.5 space-y-2.5"
+                  className="rounded-[20px] p-4 space-y-3"
                   style={{
-                    backgroundColor: 'var(--bg-surface)',
+                    backgroundColor: 'var(--bg-inset)',
                     border: `1px solid ${req.status === 'STALE' ? 'var(--sem-block-border)' : 'var(--border-subtle)'}`,
                   }}
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-2.5">
                       <span className="font-mono-tabular font-semibold text-[12.5px]">{req.id}</span>
-                      <span className="font-mono-tabular font-semibold" style={{ color: 'var(--accent)' }}>
+                      <span className="rounded-full px-2.5 py-0.5 font-mono-tabular font-semibold text-[12px]" style={{ color: 'var(--accent)', backgroundColor: 'var(--accent-bg)' }}>
                         {req.targetExternalKey} → {req.parameters.transitionName}
                       </span>
                       <VerdictPill verdict={req.verdict} />
                       <StatusPill status={req.status} />
                     </div>
                     <div className="flex items-center gap-2">
-                      <PrimaryButton variant="secondary" size="sm" onClick={() => onInspectSimulation(req.targetExternalKey)}>
-                        <Activity className="h-3.5 w-3.5" />
-                        Butterfly Impact
+                      <PrimaryButton variant="secondary" size="sm" onClick={() => onInspectSimulationInNewTab(req.targetExternalKey)}>
+                        <BifurcateIcon className="h-3.5 w-3.5" />
+                        Open Butterfly Tab
                       </PrimaryButton>
                       {(req.status === 'APPROVED' || req.status === 'STALE') && (
                         <PrimaryButton
-                          variant={req.status === 'STALE' ? 'danger' : 'primary'}
+                          variant={req.status === 'STALE' ? 'danger' : 'accent'}
                           size="sm"
                           onClick={() => {
                             const res = onExecuteAction(req.id, req.actorType, req.agentId);
@@ -176,7 +157,7 @@ export function ActionGatewayPage({
                           }}
                         >
                           <Play className="h-3.5 w-3.5" />
-                          {req.status === 'STALE' ? 'Attempt Stale Execution (Test Block)' : 'Execute & Verify Live'}
+                          {req.status === 'STALE' ? 'Attempt Stale Execution' : 'Execute & Verify Live'}
                         </PrimaryButton>
                       )}
                     </div>

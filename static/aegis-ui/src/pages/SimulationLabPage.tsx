@@ -1,10 +1,13 @@
-import React, { useEffect, useState } from 'react';
-import { Activity, AlertTriangle, ArrowRight, CheckCircle2, Play, Zap } from 'lucide-react';
+import React, { useMemo } from 'react';
+import { ArrowRight, CopyPlus } from 'lucide-react';
+import { AirlockGateIcon } from '@/components/Icons';
 import type { ActionType, GraphNode, SimulationResult, SubgraphView } from '@shared/types';
+import type { PerTabViewState } from '@/hooks/useWorkspaceTabs';
 import { GraphCanvas } from '@/components/GraphCanvas';
 import {
   FingerprintChip,
   KleeneBadge,
+  PillSelect,
   PrimaryButton,
   SectionCard,
   SeverityBadge,
@@ -13,40 +16,34 @@ import {
 
 export function SimulationLabPage({
   subgraph,
-  initialIssueKey = 'REL-101',
+  tabState,
+  onUpdateTabState,
   onRunSimulation,
   onPromoteToGateway,
+  onCloneToNewTab,
 }: {
   subgraph: SubgraphView;
-  initialIssueKey?: string;
+  tabState: PerTabViewState;
+  onUpdateTabState: (patch: Partial<PerTabViewState>, newTitle?: string) => void;
   onRunSimulation: (key: string, actionType: ActionType, transition: string) => SimulationResult;
   onPromoteToGateway: (key: string, actionType: ActionType, transition: string) => void;
+  onCloneToNewTab: (issueKey: string) => void;
 }) {
   const selectableNodes = subgraph.nodes.filter((n) => n.provenance.status !== 'RESTRICTED');
-  const [targetKey, setTargetKey] = useState(initialIssueKey);
-  const [actionType, setActionType] = useState<ActionType>('JIRA_TRANSITION_ISSUE');
-  const [transition, setTransition] = useState('Approved');
-  const [compareMode, setCompareMode] = useState(false);
+  const targetKey = tabState.targetKey ?? 'REL-101';
+  const actionType = tabState.actionType ?? 'JIRA_TRANSITION_ISSUE';
+  const transition = tabState.transition ?? 'Approved';
+  const compareMode = Boolean(tabState.compareMode);
 
-  const [result, setResult] = useState<SimulationResult>(() =>
-    onRunSimulation(initialIssueKey, 'JIRA_TRANSITION_ISSUE', 'Approved')
+  const result = useMemo(
+    () => onRunSimulation(targetKey, actionType, transition),
+    [targetKey, actionType, transition, subgraph, onRunSimulation]
   );
-  const [altResult, setAltResult] = useState<SimulationResult | null>(null);
 
-  useEffect(() => {
-    setTargetKey(initialIssueKey);
-    setResult(onRunSimulation(initialIssueKey, actionType, transition));
-  }, [initialIssueKey, subgraph]);
-
-  const handleSimulate = () => {
-    const primary = onRunSimulation(targetKey, actionType, transition);
-    setResult(primary);
-    if (compareMode) {
-      setAltResult(onRunSimulation('INC-77', 'JIRA_CLOSE_INCIDENT', 'Closed'));
-    } else {
-      setAltResult(null);
-    }
-  };
+  const altResult = useMemo(
+    () => (compareMode ? onRunSimulation(targetKey === 'INC-77' ? 'REL-101' : 'INC-77', 'JIRA_CLOSE_INCIDENT', 'Closed') : null),
+    [compareMode, targetKey, subgraph, onRunSimulation]
+  );
 
   const impactedKeys = Array.from(
     new Set([
@@ -57,140 +54,151 @@ export function SimulationLabPage({
 
   return (
     <div className="space-y-4">
-      {/* Simulation Control Bar */}
-      <div
-        className="flex flex-wrap items-end justify-between gap-3 rounded-md p-3.5"
-        style={{ backgroundColor: 'var(--bg-elevated)', border: '1px solid var(--border-subtle)' }}
-      >
-        <div className="flex flex-wrap items-end gap-3">
-          <div>
-            <label className="block text-[10.5px] uppercase tracking-wider font-semibold mb-1" style={{ color: 'var(--text-muted)' }}>
+      {/* Mobile-Responsive Simulation Workbench Controls */}
+      <div className="bento-card flex flex-col lg:flex-row lg:items-end justify-between gap-4 p-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:flex lg:flex-wrap lg:items-end gap-3 flex-1 min-w-0">
+          <div className="min-w-0">
+            <label className="block text-[10.5px] uppercase tracking-wider font-semibold mb-1.5" style={{ color: 'var(--text-muted)' }}>
               Target Work Item
             </label>
-            <select
+            <PillSelect
+              className="w-full"
               value={targetKey}
-              onChange={(e) => setTargetKey(e.target.value)}
-              className="rounded px-2.5 py-1.5 text-[12px] font-mono-tabular"
-              style={{ backgroundColor: 'var(--bg-surface)', border: '1px solid var(--border-strong)', color: 'var(--text-primary)' }}
+              onChange={(e) => {
+                const nextKey = e.target.value;
+                onUpdateTabState({ targetKey: nextKey }, `Butterfly · ${nextKey}`);
+              }}
             >
               {selectableNodes.map((n: GraphNode) => (
                 <option key={n.id} value={n.externalKey}>
-                  {n.externalKey} — {n.title.slice(0, 36)}
+                  {n.externalKey} — {n.title.slice(0, 28)}
                 </option>
               ))}
-            </select>
+            </PillSelect>
           </div>
 
-          <div>
-            <label className="block text-[10.5px] uppercase tracking-wider font-semibold mb-1" style={{ color: 'var(--text-muted)' }}>
+          <div className="min-w-0">
+            <label className="block text-[10.5px] uppercase tracking-wider font-semibold mb-1.5" style={{ color: 'var(--text-muted)' }}>
               Action Type
             </label>
-            <select
+            <PillSelect
+              className="w-full"
               value={actionType}
-              onChange={(e) => setActionType(e.target.value as ActionType)}
-              className="rounded px-2.5 py-1.5 text-[12px] font-mono-tabular"
-              style={{ backgroundColor: 'var(--bg-surface)', border: '1px solid var(--border-strong)', color: 'var(--text-primary)' }}
+              onChange={(e) => onUpdateTabState({ actionType: e.target.value as ActionType })}
             >
               <option value="JIRA_TRANSITION_ISSUE">JIRA_TRANSITION_ISSUE</option>
               <option value="JIRA_APPROVE_RELEASE">JIRA_APPROVE_RELEASE</option>
               <option value="JIRA_CLOSE_INCIDENT">JIRA_CLOSE_INCIDENT</option>
-            </select>
+            </PillSelect>
           </div>
 
-          <div>
-            <label className="block text-[10.5px] uppercase tracking-wider font-semibold mb-1" style={{ color: 'var(--text-muted)' }}>
-              Target Status
+          <div className="min-w-0">
+            <label className="block text-[10.5px] uppercase tracking-wider font-semibold mb-1.5" style={{ color: 'var(--text-muted)' }}>
+              Hypothetical Status
             </label>
-            <select
+            <PillSelect
+              className="w-full"
               value={transition}
-              onChange={(e) => setTransition(e.target.value)}
-              className="rounded px-2.5 py-1.5 text-[12px] font-mono-tabular"
-              style={{ backgroundColor: 'var(--bg-surface)', border: '1px solid var(--border-strong)', color: 'var(--text-primary)' }}
+              onChange={(e) => onUpdateTabState({ transition: e.target.value })}
             >
               <option value="Approved">Approved</option>
               <option value="Released">Released</option>
               <option value="Closed">Closed</option>
               <option value="Done">Done</option>
-            </select>
+            </PillSelect>
           </div>
 
-          <label className="inline-flex items-center gap-1.5 pb-1.5 text-[11.5px] cursor-pointer" style={{ color: 'var(--text-secondary)' }}>
+          <label
+            className="inline-flex items-center gap-2 rounded-2xl px-3.5 py-2 text-[11.5px] cursor-pointer self-end"
+            style={{ backgroundColor: 'var(--bg-inset)', border: '1px solid var(--border-subtle)', color: 'var(--text-secondary)' }}
+          >
             <input
               type="checkbox"
               checked={compareMode}
-              onChange={(e) => setCompareMode(e.target.checked)}
+              onChange={(e) => onUpdateTabState({ compareMode: e.target.checked })}
             />
-            Compare Scenario B (INC-77)
+            Compare Scenario B
           </label>
         </div>
 
-        <div className="flex items-center gap-2">
-          <PrimaryButton variant="secondary" onClick={handleSimulate}>
-            <Play className="h-3.5 w-3.5" />
-            Run Butterfly (Zero-Mutation)
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <PrimaryButton
+            variant="secondary"
+            size="sm"
+            className="flex-1 sm:flex-initial"
+            onClick={() => onCloneToNewTab(targetKey === 'REL-101' ? 'INC-77' : 'REL-101')}
+            title="Spawn a parallel Butterfly tab to multitask without losing this tab's state"
+          >
+            <CopyPlus className="h-3.5 w-3.5" />
+            Parallel Sim Tab
           </PrimaryButton>
-          <PrimaryButton variant="primary" onClick={() => onPromoteToGateway(targetKey, actionType, transition)}>
-            <Zap className="h-3.5 w-3.5" />
-            Submit to Action Gateway
+          <PrimaryButton
+            variant="primary"
+            className="flex-1 sm:flex-initial"
+            onClick={() => onPromoteToGateway(targetKey, actionType, transition)}
+          >
+            <AirlockGateIcon className="h-3.5 w-3.5" />
+            Submit to Gateway
           </PrimaryButton>
         </div>
       </div>
 
-      {/* Verdict Summary Strip */}
-      <div
-        className="flex flex-wrap items-center justify-between gap-3 rounded-md px-4 py-3"
-        style={{ backgroundColor: 'var(--bg-surface)', border: '1px solid var(--border-subtle)' }}
-      >
-        <div className="flex items-center gap-3">
+      {/* Verdict Summary Pill Banner */}
+      <div className="bento-card flex flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-5 sm:py-3.5">
+        <div className="flex flex-wrap items-center gap-2.5">
           <VerdictPill verdict={result.verdict} />
-          <span className="font-mono-tabular text-[12.5px] font-semibold">
+          <span className="font-mono-tabular text-[12.5px] sm:text-[13px] font-semibold">
             {result.directEffects[0]?.externalKey}: {result.directEffects[0]?.beforeValue} → {result.directEffects[0]?.afterValue}
           </span>
-          <span className="text-[11.5px] font-mono-tabular" style={{ color: 'var(--text-muted)' }}>
-            Deterministic Risk: <strong style={{ color: 'var(--text-primary)' }}>{result.riskScore}/100</strong>
+          <span
+            className="rounded-full px-3 py-0.5 text-[11px] font-mono-tabular"
+            style={{ backgroundColor: 'var(--bg-inset)', color: 'var(--text-secondary)' }}
+          >
+            Risk: <strong style={{ color: 'var(--text-primary)' }}>{result.riskScore}/100</strong>
           </span>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <FingerprintChip label="Evidence FP" hash={result.evidenceFingerprint} />
-          <span className="text-[11px] font-mono-tabular" style={{ color: 'var(--sem-allow-fg)' }}>
-            0 live mutations
+          <span className="rounded-full px-2.5 py-0.5 text-[10.5px] font-mono-tabular" style={{ backgroundColor: 'var(--sem-allow-bg)', color: 'var(--sem-allow-fg)' }}>
+            0 Live Mutations
           </span>
         </div>
       </div>
 
-      {/* Split Impact Graph + Policy/Remediation Analysis */}
+      {/* Split Studio Graph + Kleene Policies & Remediation */}
       <div className="grid gap-4 lg:grid-cols-12">
-        <div className="lg:col-span-7 space-y-4">
-          <SectionCard title="Counterfactual Blast-Radius Graph" subtitle="Impacted dependencies and broken commitments highlighted in red.">
+        <div className="lg:col-span-7 space-y-4 min-w-0">
+          <SectionCard title="Counterfactual Blast-Radius Studio" subtitle="Zero-mutation overlay highlighting violated cross-project dependencies.">
             <GraphCanvas
               nodes={subgraph.nodes}
               edges={subgraph.edges}
               impactedKeys={impactedKeys}
               highlightedKeys={[targetKey]}
-              height={360}
+              onQuickSimulate={(key) => onCloneToNewTab(key)}
+              height={390}
             />
           </SectionCard>
 
           {result.indirectEffects.length > 0 && (
-            <SectionCard title="Explainable Cross-Project Impact Paths">
-              <div className="space-y-2">
+            <SectionCard title="Explainable Cross-Project Impact Paths" ambientTone="coral">
+              <div className="space-y-2.5">
                 {result.indirectEffects.map((imp, i) => (
                   <div
                     key={i}
-                    className="rounded p-2.5 text-[12px]"
+                    className="rounded-2xl p-3.5 text-[12px]"
                     style={{ backgroundColor: 'var(--sem-block-bg)', border: '1px solid var(--sem-block-border)' }}
                   >
-                    <div className="flex items-center justify-between">
+                    <div className="flex items-center justify-between gap-2">
                       <span className="font-mono-tabular font-semibold">{imp.impactKind}</span>
                       <SeverityBadge severity={imp.severity} />
                     </div>
                     <p className="mt-1 text-[11.5px]">{imp.explanation}</p>
-                    <div className="mt-1.5 flex flex-wrap items-center gap-1 font-mono-tabular text-[11px]" style={{ color: 'var(--text-secondary)' }}>
+                    <div className="mt-2 flex flex-wrap items-center gap-1.5 font-mono-tabular text-[10.5px]" style={{ color: 'var(--text-secondary)' }}>
                       {imp.impactPath.map((hop, idx) => (
-                        <span key={idx} className="inline-flex items-center gap-1">
+                        <span key={idx} className="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5" style={{ backgroundColor: 'var(--bg-inset)' }}>
                           <span>{hop.fromKey}</span>
                           <ArrowRight className="h-3 w-3" />
-                          <span className="opacity-75">[{hop.edgeType}]</span>
+                          <span className="opacity-75">{hop.edgeType}</span>
                           <ArrowRight className="h-3 w-3" />
                           <span>{hop.toKey}</span>
                         </span>
@@ -203,18 +211,17 @@ export function SimulationLabPage({
           )}
         </div>
 
-        <div className="lg:col-span-5 space-y-4">
-          {/* Kleene 3-Valued Policy Breakdown */}
-          <SectionCard title="3-Valued Policy Evaluation (Kleene Logic)" subtitle="TRUE / FALSE / UNKNOWN — missing or restricted evidence fails closed.">
+        <div className="lg:col-span-5 space-y-4 min-w-0">
+          <SectionCard title="3-Valued Kleene Policy Breakdown" subtitle="TRUE / FALSE / UNKNOWN — missing or restricted evidence fails closed.">
             <div className="space-y-2.5">
               {result.policyResults.map((pr) => (
                 <div
                   key={pr.policyId}
-                  className="rounded p-2.5 space-y-1.5"
-                  style={{ backgroundColor: 'var(--bg-surface)', border: '1px solid var(--border-subtle)' }}
+                  className="rounded-2xl p-3.5 space-y-2"
+                  style={{ backgroundColor: 'var(--bg-inset)', border: '1px solid var(--border-subtle)' }}
                 >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-mono-tabular text-[11.5px] font-semibold">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-mono-tabular text-[12px] font-semibold">
                       {pr.policySlug} <span style={{ color: 'var(--text-muted)' }}>v{pr.policyVersion}</span>
                     </span>
                     <div className="flex items-center gap-1.5">
@@ -226,8 +233,8 @@ export function SimulationLabPage({
                     {pr.summary}
                   </p>
                   {pr.clauses.map((cl, idx) => (
-                    <div key={idx} className="text-[11px] font-mono-tabular pl-2" style={{ borderLeft: '2px solid var(--border-strong)', color: 'var(--text-muted)' }}>
-                      {cl.clauseSummary} → <strong>{cl.value}</strong>
+                    <div key={idx} className="break-words rounded-xl px-2.5 py-1.5 text-[10.5px] font-mono-tabular" style={{ backgroundColor: 'var(--bg-surface)', color: 'var(--text-muted)' }}>
+                      {cl.clauseSummary} → <strong style={{ color: 'var(--text-primary)' }}>{cl.value}</strong>
                     </div>
                   ))}
                 </div>
@@ -235,13 +242,12 @@ export function SimulationLabPage({
             </div>
           </SectionCard>
 
-          {/* Deterministic Remediation Planner */}
-          <SectionCard title="Deterministic Remediation Plan" subtitle={result.remediationPlan.summary}>
+          <SectionCard title="Deterministic Remediation Plan" subtitle={result.remediationPlan.summary} ambientTone="lavender">
             {result.remediationPlan.paths.map((path) => (
-              <div key={path.pathId} className="space-y-2">
-                <div className="flex items-center justify-between text-[11.5px]">
+              <div key={path.pathId} className="space-y-2.5">
+                <div className="flex items-center justify-between gap-2 text-[12px]">
                   <span className="font-semibold">{path.title}</span>
-                  <span className="font-mono-tabular" style={{ color: 'var(--text-muted)' }}>
+                  <span className="rounded-full px-2.5 py-0.5 font-mono-tabular text-[10.5px] shrink-0" style={{ backgroundColor: 'var(--bg-inset)', color: 'var(--text-muted)' }}>
                     Weight: {path.totalWeight}
                   </span>
                 </div>
@@ -249,10 +255,10 @@ export function SimulationLabPage({
                   {path.steps.map((step) => (
                     <li
                       key={step.order}
-                      className="rounded p-2.5 text-[11.5px]"
-                      style={{ backgroundColor: 'var(--bg-surface)', border: '1px solid var(--border-subtle)' }}
+                      className="rounded-2xl p-3 text-[11.5px]"
+                      style={{ backgroundColor: 'var(--bg-inset)', border: '1px solid var(--border-subtle)' }}
                     >
-                      <div className="flex items-center justify-between">
+                      <div className="flex flex-wrap items-center justify-between gap-1">
                         <span className="font-mono-tabular font-semibold" style={{ color: 'var(--accent)' }}>
                           Step {step.order} · {step.stepType}
                         </span>
@@ -262,7 +268,7 @@ export function SimulationLabPage({
                       </div>
                       <p className="mt-1">{step.description}</p>
                       <p className="mt-1 text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                        Owner(s): {step.responsibleOwners.join(', ')} · Verify: <code className="font-mono-tabular">{step.verifiableCondition}</code>
+                        Owner: {step.responsibleOwners.join(', ')}
                       </p>
                     </li>
                   ))}
@@ -273,20 +279,19 @@ export function SimulationLabPage({
         </div>
       </div>
 
-      {/* P1 Side-by-Side Scenario Comparison */}
       {altResult && (
-        <SectionCard title="Side-by-Side Scenario Comparison (P1)" subtitle="Deterministic comparison of Scenario A vs Scenario B">
+        <SectionCard title="Side-by-Side Scenario Comparison">
           <div className="grid gap-4 md:grid-cols-2">
             {[
-              { label: 'Scenario A', sim: result },
-              { label: 'Scenario B', sim: altResult },
+              { label: 'Scenario A (Active Tab)', sim: result },
+              { label: 'Scenario B (Comparison)', sim: altResult },
             ].map(({ label, sim }) => (
               <div
                 key={label}
-                className="rounded p-3 space-y-2"
-                style={{ backgroundColor: 'var(--bg-surface)', border: '1px solid var(--border-subtle)' }}
+                className="rounded-2xl p-4 space-y-2.5"
+                style={{ backgroundColor: 'var(--bg-inset)', border: '1px solid var(--border-subtle)' }}
               >
-                <div className="flex items-center justify-between">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="font-semibold text-[12px]">
                     {label}: <code className="font-mono-tabular">{sim.targetExternalKey} → {sim.targetTransitionName}</code>
                   </span>

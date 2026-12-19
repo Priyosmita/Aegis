@@ -1,5 +1,4 @@
 import React from 'react';
-import { CheckCircle2, Info, Layers, Shield } from 'lucide-react';
 import type { ProjectCoverage } from '@shared/types';
 import { CoverageTierBadge, SectionCard, formatRelativeTime } from '@/components/Primitives';
 
