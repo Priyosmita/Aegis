@@ -43,7 +43,7 @@ permissions:
     - storage:app
 app:
   runtime:
-    name: nodejs26.x
+    name: nodejs24.x
     memoryMB: 512
     architecture: arm64
   id: ari:cloud:ecosystem::app/8189a387-d72a-4b40-99ab-79e594cb5ac4
