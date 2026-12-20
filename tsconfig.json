@@ -9,15 +9,32 @@
     "forceConsistentCasingInFileNames": true,
     "resolveJsonModule": true,
     "isolatedModules": true,
-    "noEmit": true,
-    "types": ["node"],
+    "noEmit": false,
+    "types": [
+      "node"
+    ],
     "paths": {
-      "@shared/*": ["./src/shared/*"],
-      "@domain/*": ["./src/domain/*"],
-      "@application/*": ["./src/application/*"],
-      "@adapters/*": ["./src/adapters/*"]
+      "@shared/*": [
+        "./src/shared/*"
+      ],
+      "@domain/*": [
+        "./src/domain/*"
+      ],
+      "@application/*": [
+        "./src/application/*"
+      ],
+      "@adapters/*": [
+        "./src/adapters/*"
+      ]
     }
   },
-  "include": ["src/**/*.ts", "tests/**/*.ts"],
-  "exclude": ["node_modules", "static", "dist"]
+  "include": [
+    "src/**/*.ts",
+    "tests/**/*.ts"
+  ],
+  "exclude": [
+    "node_modules",
+    "static",
+    "dist"
+  ]
 }
