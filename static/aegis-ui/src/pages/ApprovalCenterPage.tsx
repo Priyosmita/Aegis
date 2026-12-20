@@ -20,7 +20,7 @@ export function ApprovalCenterPage({
 }: {
   bootstrap: BootstrapContext;
   requests: ActionRequest[];
-  onDecideApproval: (approvalId: string, decision: 'APPROVED' | 'REJECTED', rationale: string) => { ok: boolean; message?: string };
+  onDecideApproval: (approvalId: string, decision: 'APPROVED' | 'REJECTED', rationale: string) => Promise<{ ok: boolean; message?: string }>;
 }) {
   const [tab, setTab] = useState<'PENDING' | 'APPROVED' | 'STALE' | 'ALL'>('PENDING');
   const [rationales, setRationales] = useState<Record<string, string>>({});
@@ -29,14 +29,14 @@ export function ApprovalCenterPage({
   const items = requests.flatMap((req) => req.approvals.map((appr) => ({ req, appr })));
   const filtered = items.filter(({ appr }) => (tab === 'ALL' ? true : appr.decision === tab));
 
-  const handleDecision = (approvalId: string, decision: 'APPROVED' | 'REJECTED') => {
+  const handleDecision = async (approvalId: string, decision: 'APPROVED' | 'REJECTED') => {
     setError(null);
     const note =
       rationales[approvalId]?.trim() ||
       (decision === 'APPROVED'
-        ? 'Verified all security & QA gates via Butterfly evidence.'
+        ? 'Verified all governance gates via live Butterfly evidence.'
         : 'Rejected due to unresolved risk.');
-    const res = onDecideApproval(approvalId, decision, note);
+    const res = await onDecideApproval(approvalId, decision, note);
     if (!res.ok) setError(res.message ?? 'Approval decision rejected by server.');
   };
 
@@ -125,8 +125,8 @@ export function ApprovalCenterPage({
                         >
                           <Lock className="h-3.5 w-3.5 shrink-0" />
                           <span>
-                            <strong>Separation of Duties Active:</strong> You requested this action. Clicking Approve tests server-side{' '}
-                            <code className="font-mono-tabular">SOD_VIOLATION</code> rejection, or switch persona in the top bar to Priya · SecLead.
+                            <strong>Separation of Duties Active:</strong> You requested this action. Server-side{' '}
+                            <code className="font-mono-tabular">SOD_VIOLATION</code> blocks self-approval; an independent reviewer account must approve.
                           </span>
                         </div>
                       )}

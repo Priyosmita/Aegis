@@ -66,7 +66,7 @@ export async function getForgeViewContext(): Promise<{ moduleKey?: string; issue
   const params = new URLSearchParams(window.location.search);
   return {
     moduleKey: params.get('surface') === 'issue-panel' ? 'aegis-issue-panel' : 'aegis-global-page',
-    issueKey: params.get('issueKey') ?? 'REL-101',
+    issueKey: params.get('issueKey') ?? '',
   };
 }
 

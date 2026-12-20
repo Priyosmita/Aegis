@@ -34,7 +34,7 @@ export function IntegrationsPage({ coverage }: { coverage: ProjectCoverage[] }) 
       {/* Per-Project Coverage Map */}
       <SectionCard
         title="Resource Coverage Map by Jira Project"
-        subtitle="Verified governance posture across MeridianPay projects."
+        subtitle="Verified governance posture across synced Jira projects."
       >
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse text-[12px]">

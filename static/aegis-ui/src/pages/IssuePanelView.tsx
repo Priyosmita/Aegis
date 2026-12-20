@@ -1,10 +1,11 @@
-import React, { useState } from 'react';
-import { AlertTriangle, ArrowUpRight, CheckCircle2, RefreshCw, X } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { AlertTriangle, ArrowUpRight, X } from 'lucide-react';
 import type { ActionRequest, GraphNode, IntegrityFinding, SimulationResult } from '@shared/types';
 import { AegisMark, AirlockGateIcon, BifurcateIcon } from '@/components/Icons';
 import {
+  ErrorBanner,
   FingerprintChip,
-  PillSelect,
+  PillInput,
   PrimaryButton,
   ProvenanceBadge,
   StatusPill,
@@ -14,36 +15,48 @@ import {
 export function IssuePanelView({
   issueKey,
   node,
-  nodes,
   activeRequests,
   openFindings,
   onSimulate,
   onRequestTransition,
-  onSimulateDependencyFlip,
   onOpenGlobal,
   onClose,
 }: {
   issueKey: string;
   node: GraphNode;
-  nodes: GraphNode[];
   activeRequests: ActionRequest[];
   openFindings: IntegrityFinding[];
-  onSimulate: (key: string, transition: string) => SimulationResult;
+  onSimulate: (key: string, transition: string) => Promise<SimulationResult>;
   onRequestTransition: (key: string, transition: string, rationale: string) => void;
-  onSimulateDependencyFlip: (key: string, statusName: string, category: 'indeterminate' | 'done') => void;
   onOpenGlobal?: () => void;
   onClose?: () => void;
 }) {
-  const [targetTransition, setTargetTransition] = useState('Approved');
-  const [sim, setSim] = useState<SimulationResult>(() => onSimulate(issueKey, 'Approved'));
+  const [targetTransition, setTargetTransition] = useState('Done');
+  const [sim, setSim] = useState<SimulationResult | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   const latestReq = activeRequests.find((r) => r.targetExternalKey === issueKey);
-  const sec42 = nodes.find((n) => n.externalKey === 'SEC-42');
   const issueFindings = openFindings.filter((f) => f.targetExternalKey === issueKey && f.status !== 'RESOLVED');
 
-  const handleRunSim = () => {
-    setSim(onSimulate(issueKey, targetTransition));
+  const handleRunSim = async (nextTransition = targetTransition) => {
+    if (!issueKey) return;
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await onSimulate(issueKey, nextTransition);
+      setSim(res);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Simulation failed');
+    } finally {
+      setLoading(false);
+    }
   };
+
+  useEffect(() => {
+    void handleRunSim(targetTransition);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [issueKey]);
 
   return (
     <div
@@ -101,6 +114,8 @@ export function IssuePanelView({
         </div>
       </div>
 
+      {error && <ErrorBanner message={error} onDismiss={() => setError(null)} />}
+
       {latestReq?.status === 'STALE' && (
         <div
           className="rounded-[20px] p-4 text-[12px]"
@@ -129,30 +144,25 @@ export function IssuePanelView({
       <div className="bento-card p-4 space-y-3.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2.5">
-            <PillSelect
+            <PillInput
               value={targetTransition}
-              onChange={(e) => {
-                setTargetTransition(e.target.value);
-                setSim(onSimulate(issueKey, e.target.value));
-              }}
-            >
-              <option value="Approved">→ Approved</option>
-              <option value="Released">→ Released</option>
-              <option value="Done">→ Done</option>
-            </PillSelect>
-            <VerdictPill verdict={sim.verdict} />
+              onChange={(e) => setTargetTransition(e.target.value)}
+              placeholder="Target transition"
+              className="w-36 text-[12px]"
+            />
+            {sim && <VerdictPill verdict={sim.verdict} />}
           </div>
           <div className="flex items-center gap-2">
-            <PrimaryButton variant="secondary" size="sm" onClick={handleRunSim}>
+            <PrimaryButton variant="secondary" size="sm" disabled={loading} onClick={() => void handleRunSim()}>
               <BifurcateIcon className="h-3.5 w-3.5" />
-              Simulate
+              {loading ? 'Simulating...' : 'Simulate'}
             </PrimaryButton>
             <PrimaryButton
               variant="primary"
               size="sm"
               onClick={() => {
                 onRequestTransition(issueKey, targetTransition, `Governed transition requested from Issue Panel (${issueKey})`);
-                handleRunSim();
+                void handleRunSim();
               }}
             >
               <AirlockGateIcon className="h-3.5 w-3.5" />
@@ -161,23 +171,31 @@ export function IssuePanelView({
           </div>
         </div>
 
-        <div className="space-y-2">
-          {sim.policyResults.map((pr) => (
-            <div
-              key={pr.policyId}
-              className="flex items-center justify-between gap-2 rounded-2xl px-3.5 py-2 text-[11.5px]"
-              style={{ backgroundColor: 'var(--bg-inset)', border: '1px solid var(--border-subtle)' }}
-            >
-              <div className="flex items-center gap-2 min-w-0">
-                <span className="font-mono-tabular font-semibold shrink-0">{pr.policySlug}</span>
-                <span className="truncate" style={{ color: 'var(--text-secondary)' }}>
-                  {pr.summary}
-                </span>
+        {sim && sim.policyResults.length > 0 ? (
+          <div className="space-y-2">
+            {sim.policyResults.map((pr) => (
+              <div
+                key={pr.policyId}
+                className="flex items-center justify-between gap-2 rounded-2xl px-3.5 py-2 text-[11.5px]"
+                style={{ backgroundColor: 'var(--bg-inset)', border: '1px solid var(--border-subtle)' }}
+              >
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="font-mono-tabular font-semibold shrink-0">{pr.policySlug}</span>
+                  <span className="truncate" style={{ color: 'var(--text-secondary)' }}>
+                    {pr.summary}
+                  </span>
+                </div>
+                <VerdictPill verdict={pr.value === 'TRUE' ? 'ALLOW' : pr.value === 'UNKNOWN' ? 'UNKNOWN' : pr.verdictContribution} />
               </div>
-              <VerdictPill verdict={pr.value === 'TRUE' ? 'ALLOW' : pr.value === 'UNKNOWN' ? 'UNKNOWN' : pr.verdictContribution} />
-            </div>
-          ))}
-        </div>
+            ))}
+          </div>
+        ) : (
+          <p className="text-[11.5px]" style={{ color: 'var(--text-muted)' }}>
+            {loading
+              ? 'Evaluating live Jira dependencies against published policies...'
+              : `No published governance policies currently restrict ${issueKey} → ${targetTransition}.`}
+          </p>
+        )}
 
         <div
           className="flex flex-wrap items-center justify-between gap-2 pt-2.5 text-[11.5px]"
@@ -200,40 +218,6 @@ export function IssuePanelView({
           </div>
         </div>
       </div>
-
-      {sec42 && (
-        <div className="bento-card flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-[11.5px]">
-          <span style={{ color: 'var(--text-secondary)' }}>
-            Blocker <strong className="font-mono-tabular">SEC-42</strong> is{' '}
-            <strong className="font-mono-tabular">{sec42.statusName}</strong>
-          </span>
-          {sec42.statusCategory === 'done' ? (
-            <PrimaryButton
-              variant="danger"
-              size="sm"
-              onClick={() => {
-                onSimulateDependencyFlip('SEC-42', 'Reopened', 'indeterminate');
-                setTimeout(handleRunSim, 0);
-              }}
-            >
-              <RefreshCw className="h-3 w-3" />
-              Reopen SEC-42
-            </PrimaryButton>
-          ) : (
-            <PrimaryButton
-              variant="accent"
-              size="sm"
-              onClick={() => {
-                onSimulateDependencyFlip('SEC-42', 'Done', 'done');
-                setTimeout(handleRunSim, 0);
-              }}
-            >
-              <CheckCircle2 className="h-3 w-3" />
-              Resolve SEC-42
-            </PrimaryButton>
-          )}
-        </div>
-      )}
     </div>
   );
 }

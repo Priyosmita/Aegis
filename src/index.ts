@@ -93,7 +93,7 @@ resolver.define('syncJiraProjects', (req) =>
 resolver.define('getGraphSubgraph', (req) =>
   wrap(() => {
     const schema = z.object({
-      rootKey: z.string().default('REL-101'),
+      rootKey: z.string().default(''),
       direction: z.enum(['BOTH', 'INCOMING', 'OUTGOING']).default('BOTH'),
       maxDepth: z.number().int().min(1).max(6).default(4),
     });
@@ -413,5 +413,40 @@ export async function onScheduledRadar(event: { cloudId?: string }) {
     cloudId,
     accountId: 'system-radar',
     displayName: 'Scheduled Integrity Radar',
+  });
+}
+
+// Native Forge Rovo Agent Action Handlers (rovo:agent -> action modules in manifest.yml)
+export async function onRovoInspectGraph(payload: { issueKey?: string; context?: { cloudId?: string; accountId?: string } }) {
+  const cloudId = payload.context?.cloudId ?? 'default-cloud';
+  const caller: CallerContext = { cloudId, accountId: payload.context?.accountId ?? 'rovo-agent' };
+  return makeService(cloudId).runAgentHarnessTool(caller, 'aegis-inspect-graph', 'aegis-guardian', {
+    targetExternalKey: payload.issueKey ?? '',
+  });
+}
+
+export async function onRovoSimulateAction(payload: { issueKey?: string; transitionName?: string; context?: { cloudId?: string; accountId?: string } }) {
+  const cloudId = payload.context?.cloudId ?? 'default-cloud';
+  const caller: CallerContext = { cloudId, accountId: payload.context?.accountId ?? 'rovo-agent' };
+  return makeService(cloudId).runAgentHarnessTool(caller, 'aegis-simulate-action', 'aegis-guardian', {
+    targetExternalKey: payload.issueKey ?? '',
+    transitionName: payload.transitionName ?? 'Approved',
+  });
+}
+
+export async function onRovoRequestAction(payload: { issueKey?: string; transitionName?: string; context?: { cloudId?: string; accountId?: string } }) {
+  const cloudId = payload.context?.cloudId ?? 'default-cloud';
+  const caller: CallerContext = { cloudId, accountId: payload.context?.accountId ?? 'rovo-agent' };
+  return makeService(cloudId).runAgentHarnessTool(caller, 'aegis-request-governed-action', 'aegis-guardian', {
+    targetExternalKey: payload.issueKey ?? '',
+    transitionName: payload.transitionName ?? 'Approved',
+  });
+}
+
+export async function onRovoExecuteAction(payload: { issueKey?: string; context?: { cloudId?: string; accountId?: string } }) {
+  const cloudId = payload.context?.cloudId ?? 'default-cloud';
+  const caller: CallerContext = { cloudId, accountId: payload.context?.accountId ?? 'rovo-agent' };
+  return makeService(cloudId).runAgentHarnessTool(caller, 'aegis-execute-approved-action', 'aegis-guardian', {
+    targetExternalKey: payload.issueKey ?? '',
   });
 }

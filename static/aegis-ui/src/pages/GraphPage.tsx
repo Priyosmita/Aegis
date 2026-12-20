@@ -47,10 +47,14 @@ export function GraphPage({
     [subgraph.edges, filteredNodeIds]
   );
 
-  const impactedKeys = useMemo(
-    () => subgraph.nodes.filter((n) => n.statusCategory !== 'done' && n.externalKey === 'SEC-42').map((n) => n.externalKey),
-    [subgraph.nodes]
-  );
+  const impactedKeys = useMemo(() => {
+    const blockingSources = new Set(subgraph.edges.filter((e) => e.edgeType === 'BLOCKS').map((e) => e.sourceId));
+    return subgraph.nodes
+      .filter((n) => n.statusCategory !== 'done' && blockingSources.has(n.id))
+      .map((n) => n.externalKey);
+  }, [subgraph.nodes, subgraph.edges]);
+
+  const rootKey = subgraph.nodes.find((n) => n.id === subgraph.rootId)?.externalKey ?? subgraph.nodes[0]?.externalKey;
 
   return (
     <div className="space-y-4">
@@ -81,10 +85,12 @@ export function GraphPage({
               <Lock className="h-3 w-3" /> {subgraph.redactedCount} redacted
             </span>
           )}
-          <PrimaryButton variant="secondary" size="sm" onClick={() => onSimulateNodeInNewTab('REL-101')}>
-            <Plus className="h-3.5 w-3.5" />
-            New Butterfly Tab
-          </PrimaryButton>
+          {rootKey && (
+            <PrimaryButton variant="secondary" size="sm" onClick={() => onSimulateNodeInNewTab(rootKey)}>
+              <Plus className="h-3.5 w-3.5" />
+              New Butterfly Tab
+            </PrimaryButton>
+          )}
         </div>
       </div>
 
@@ -92,7 +98,7 @@ export function GraphPage({
         nodes={filteredNodes}
         edges={filteredEdges}
         impactedKeys={impactedKeys}
-        highlightedKeys={['REL-101']}
+        highlightedKeys={rootKey ? [rootKey] : []}
         onSelectNode={(n) => setSelectedNode(n)}
         onQuickSimulate={(key) => onSimulateNodeInNewTab(key)}
         height={560}

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { CheckCircle2, Play } from 'lucide-react';
 import { AirlockGateIcon, BifurcateIcon } from '@/components/Icons';
 import type { ActionRequest, ActionType, GraphNode } from '@shared/types';
@@ -32,26 +32,33 @@ export function ActionGatewayPage({
     actorType: ActionRequest['actorType'];
     agentId?: string;
   }) => void;
-  onExecuteAction: (requestId: string, actorType: ActionRequest['actorType'], agentId?: string) => { ok: boolean; message: string };
+  onExecuteAction: (requestId: string, actorType: ActionRequest['actorType'], agentId?: string) => Promise<{ ok: boolean; message: string }>;
   onInspectSimulationInNewTab: (issueKey: string) => void;
 }) {
   const selectable = nodes.filter((n) => n.provenance.status !== 'RESTRICTED');
-  const [targetKey, setTargetKey] = useState('REL-101');
-  const [transitionName, setTransitionName] = useState('Approved');
-  const [actorType, setActorType] = useState<ActionRequest['actorType']>('MCP_AGENT');
-  const [rationale, setRationale] = useState('Release v4.8.0 readiness verified — requesting governed transition.');
+  const [targetKey, setTargetKey] = useState(selectable[0]?.externalKey ?? '');
+  const [transitionName, setTransitionName] = useState('Done');
+  const [actorType, setActorType] = useState<ActionRequest['actorType']>('HUMAN');
+  const [rationale, setRationale] = useState('Requesting governed Jira transition via AEGIS Action Gateway.');
   const [feedback, setFeedback] = useState<{ ok: boolean; message: string } | null>(null);
+
+  useEffect(() => {
+    if (!targetKey && selectable[0]) {
+      setTargetKey(selectable[0].externalKey);
+    }
+  }, [selectable, targetKey]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!targetKey) return;
     setFeedback(null);
     onRequestAction({
       targetExternalKey: targetKey,
-      actionType: targetKey === 'INC-77' ? 'JIRA_CLOSE_INCIDENT' : 'JIRA_TRANSITION_ISSUE',
+      actionType: 'JIRA_TRANSITION_ISSUE',
       transitionName,
       rationale,
       actorType,
-      agentId: actorType === 'MCP_AGENT' ? 'mcp-meridian-release-bot' : actorType === 'ROVO_AGENT' ? 'rovo-aegis-guardian' : undefined,
+      agentId: actorType === 'ROVO_AGENT' || actorType === 'MCP_AGENT' ? 'aegis-guardian' : undefined,
     });
   };
 
@@ -73,11 +80,7 @@ export function ActionGatewayPage({
           </div>
           <div className="md:col-span-2">
             <label className="block text-[11px] mb-1.5" style={{ color: 'var(--text-muted)' }}>Transition</label>
-            <PillSelect value={transitionName} onChange={(e) => setTransitionName(e.target.value)} className="w-full">
-              <option value="Approved">Approved</option>
-              <option value="Released">Released</option>
-              <option value="Closed">Closed</option>
-            </PillSelect>
+            <PillInput value={transitionName} onChange={(e) => setTransitionName(e.target.value)} placeholder="Done / Approved" className="w-full" />
           </div>
           <div className="md:col-span-2">
             <label className="block text-[11px] mb-1.5" style={{ color: 'var(--text-muted)' }}>Actor Channel</label>
@@ -118,7 +121,7 @@ export function ActionGatewayPage({
         {requests.length === 0 ? (
           <EmptyState
             title="No Action Requests Yet"
-            description="Submit a governed transition above (e.g., REL-101 → Approved) to initiate the 12-stage Action Gateway lifecycle."
+            description="Sync Jira projects and submit a governed transition above to initiate the 12-stage Action Gateway lifecycle."
           />
         ) : (
           <div className="space-y-3">
@@ -151,8 +154,8 @@ export function ActionGatewayPage({
                         <PrimaryButton
                           variant={req.status === 'STALE' ? 'danger' : 'accent'}
                           size="sm"
-                          onClick={() => {
-                            const res = onExecuteAction(req.id, req.actorType, req.agentId);
+                          onClick={async () => {
+                            const res = await onExecuteAction(req.id, req.actorType, req.agentId);
                             setFeedback(res);
                           }}
                         >

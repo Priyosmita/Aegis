@@ -1,8 +1,9 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Download, Search } from 'lucide-react';
 import { AttestedSealIcon, BoundaryAlertIcon } from '@/components/Icons';
 import type { ChainVerificationResult, LedgerEntry } from '@shared/types';
 import {
+  EmptyState,
   FingerprintChip,
   PillInput,
   PrimaryButton,
@@ -23,11 +24,20 @@ export function EvidenceLedgerPage({
   onVerifyChain,
 }: {
   entries: LedgerEntry[];
-  onVerifyChain: () => ChainVerificationResult;
+  onVerifyChain: () => Promise<ChainVerificationResult>;
 }) {
   const [search, setSearch] = useState('');
   const [selected, setSelected] = useState<LedgerEntry | null>(null);
-  const [chainCheck, setChainCheck] = useState<ChainVerificationResult>(() => onVerifyChain());
+  const [chainCheck, setChainCheck] = useState<ChainVerificationResult>({
+    valid: true,
+    checkedCount: entries.length,
+    latestHash: '0'.repeat(64),
+    verifiedAt: new Date().toISOString(),
+  });
+
+  useEffect(() => {
+    void onVerifyChain().then(setChainCheck).catch(() => {});
+  }, [entries.length, onVerifyChain]);
 
   const filtered = useMemo(() => {
     const rev = [...entries].reverse();
@@ -40,8 +50,8 @@ export function EvidenceLedgerPage({
     );
   }, [entries, search]);
 
-  const handleExport = (format: 'JSON' | 'CSV') => {
-    const verification = onVerifyChain();
+  const handleExport = async (format: 'JSON' | 'CSV') => {
+    const verification = await onVerifyChain();
     let content = '';
     let mime = 'application/json';
     if (format === 'JSON') {
@@ -90,7 +100,7 @@ export function EvidenceLedgerPage({
           </div>
         </div>
         <div className="flex items-center gap-2">
-          <PrimaryButton variant="secondary" size="sm" onClick={() => setChainCheck(onVerifyChain())}>
+          <PrimaryButton variant="secondary" size="sm" onClick={async () => setChainCheck(await onVerifyChain())}>
             Verify Hash Chain
           </PrimaryButton>
           <PrimaryButton variant="secondary" size="sm" onClick={() => handleExport('JSON')}>
@@ -118,6 +128,12 @@ export function EvidenceLedgerPage({
           </div>
         }
       >
+        {filtered.length === 0 ? (
+          <EmptyState
+            title="No Ledger Entries Recorded"
+            description="Every policy publication, governed action request, approval decision, and execution verification will appear here in a SHA-256 hash chain."
+          />
+        ) : (
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse text-[12px]">
             <thead>
@@ -161,6 +177,7 @@ export function EvidenceLedgerPage({
             </tbody>
           </table>
         </div>
+        )}
       </SectionCard>
 
       <SideDrawer

@@ -15,6 +15,79 @@ modules:
       viewportSize: large
       title: AEGIS Governance
       icon: https://developer.atlassian.com/platform/forge/images/issue-panel-icon.svg
+  rovo:agent:
+    - key: aegis-guardian
+      name: AEGIS Guardian
+      description: Organizational governance and execution safety guardian for Jira and Confluence.
+      prompt: >
+        You are AEGIS Guardian, an execution safety assistant for Jira and Confluence.
+        Always inspect the live dependency graph and run deterministic Butterfly simulations
+        before proposing or requesting any high-risk issue transition. Never bypass mandatory
+        policies or Separation of Duties approvals.
+      conversationStarters:
+        - Inspect the dependency graph for an issue
+        - Run a Butterfly simulation before transitioning an issue
+        - Request a governed transition through the Action Gateway
+      actions:
+        - aegis-inspect-graph
+        - aegis-simulate-action
+        - aegis-request-governed-action
+        - aegis-execute-approved-action
+  action:
+    - key: aegis-inspect-graph
+      name: Inspect AEGIS dependency graph
+      function: rovo-inspect-fn
+      actionVerb: GET
+      description: Inspect the live Jira dependency subgraph and provenance for an issue.
+      inputs:
+        issueKey:
+          title: Issue Key
+          type: string
+          required: true
+          description: Jira issue key to inspect (e.g. PROJ-123).
+    - key: aegis-simulate-action
+      name: Run AEGIS Butterfly simulation
+      function: rovo-simulate-fn
+      actionVerb: GET
+      description: Run a zero-mutation Butterfly counterfactual policy simulation for a proposed Jira transition.
+      inputs:
+        issueKey:
+          title: Issue Key
+          type: string
+          required: true
+          description: Target Jira issue key.
+        transitionName:
+          title: Target Transition
+          type: string
+          required: true
+          description: Target Jira workflow status or transition name (e.g. Done, Approved).
+    - key: aegis-request-governed-action
+      name: Request governed Jira transition
+      function: rovo-request-fn
+      actionVerb: CREATE
+      description: Submit a governed Jira transition request through the AEGIS Action Gateway.
+      inputs:
+        issueKey:
+          title: Issue Key
+          type: string
+          required: true
+          description: Target Jira issue key.
+        transitionName:
+          title: Target Transition
+          type: string
+          required: true
+          description: Target Jira workflow status or transition name.
+    - key: aegis-execute-approved-action
+      name: Execute approved Jira transition
+      function: rovo-execute-fn
+      actionVerb: UPDATE
+      description: Revalidate live evidence fingerprint and execute an approved AEGIS action request.
+      inputs:
+        issueKey:
+          title: Issue Key
+          type: string
+          required: true
+          description: Target Jira issue key with an approved AEGIS request.
   trigger:
     - key: aegis-jira-issue-updated
       function: jira-event-fn
@@ -34,6 +107,14 @@ modules:
       handler: index.onJiraEvent
     - key: radar-schedule-fn
       handler: index.onScheduledRadar
+    - key: rovo-inspect-fn
+      handler: index.onRovoInspectGraph
+    - key: rovo-simulate-fn
+      handler: index.onRovoSimulateAction
+    - key: rovo-request-fn
+      handler: index.onRovoRequestAction
+    - key: rovo-execute-fn
+      handler: index.onRovoExecuteAction
 resources:
   - key: main
     path: static/aegis-ui/dist

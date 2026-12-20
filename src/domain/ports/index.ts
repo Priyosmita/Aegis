@@ -55,6 +55,10 @@ export interface JiraGateway {
     issueKey: string,
     asSystem?: boolean
   ): Promise<{ statusName: string; statusCategory: StatusCategory; updatedAt: string; version?: string } | null>;
+  fetchIssueSubgraph?(
+    issueKey: string,
+    asSystem?: boolean
+  ): Promise<{ nodes: GraphNode[]; edges: GraphEdge[] }>;
   searchProjectIssues(
     projectKeys: string[],
     asSystem?: boolean

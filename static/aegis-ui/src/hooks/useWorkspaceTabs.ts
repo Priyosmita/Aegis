@@ -49,18 +49,16 @@ const DEFAULT_TABS: WorkspaceTab[] = [
   {
     id: 'tab-graph-main',
     page: 'graph',
-    title: 'Graph · MeridianPay',
+    title: 'Organizational Graph',
     tone: 'lavender',
     viewState: { projectFilter: 'ALL', searchQuery: '' },
   },
   {
-    id: 'tab-sim-rel101',
+    id: 'tab-sim-main',
     page: 'simulation',
-    title: 'Butterfly · REL-101',
-    badgeText: 'REL-101',
+    title: 'Butterfly Simulation',
     tone: 'amber',
     viewState: {
-      targetKey: 'REL-101',
       actionType: 'JIRA_TRANSITION_ISSUE',
       transition: 'Approved',
       compareMode: false,
@@ -71,7 +69,7 @@ const DEFAULT_TABS: WorkspaceTab[] = [
     page: 'gateway',
     title: 'Action Gateway',
     tone: 'lavender',
-    viewState: { targetKey: 'REL-101', transition: 'Approved' },
+    viewState: { transition: 'Approved' },
   },
 ];
 

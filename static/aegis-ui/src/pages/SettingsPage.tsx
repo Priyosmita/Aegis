@@ -80,8 +80,8 @@ export function SettingsPage({
   return (
     <div className="space-y-4">
       <SectionCard
-        title="MeridianPay Flagship Demo Environment"
-        subtitle="Explicitly marked synthetic demonstration dataset for reproducible 15-step end-to-end verification."
+        title="Live Forge Storage & Environment"
+        subtitle="Connected directly to Atlassian Forge KVS, Jira REST API v3, Confluence REST API v2, and Rovo Agent."
         ambientTone="emerald"
         actions={
           <PrimaryButton
@@ -89,20 +89,20 @@ export function SettingsPage({
             size="sm"
             onClick={() => {
               onResetDemo();
-              setResetMessage('MeridianPay demo reset cleanly to Step 1 (SEC-42 Done, QA-18 Done, REL-101 Ready for Approval).');
+              setResetMessage('Cleared stored graph cache and governance state. Click Sync Jira Projects below to reload fresh live data.');
             }}
           >
             <RotateCcw className="h-3.5 w-3.5" />
-            Reset Demo to Step 1
+            Clear Cached State
           </PrimaryButton>
         }
       >
         <div className="text-[12px] space-y-2.5" style={{ color: 'var(--text-secondary)' }}>
           <p>
-            Projects: <code className="font-mono-tabular">REL</code>, <code className="font-mono-tabular">PAY</code>,{' '}
-            <code className="font-mono-tabular">INFRA</code>, <code className="font-mono-tabular">SEC</code>,{' '}
-            <code className="font-mono-tabular">QA</code> · Active Bridge:{' '}
-            <strong className="font-mono-tabular">{bootstrap.bridgeMode}</strong>
+            Active Bridge: <strong className="font-mono-tabular">{bootstrap.bridgeMode}</strong> · Governed Projects:{' '}
+            <strong className="font-mono-tabular">
+              {bootstrap.governedProjects.length > 0 ? bootstrap.governedProjects.join(', ') : 'None synced yet'}
+            </strong>
           </p>
           {resetMessage && (
             <div

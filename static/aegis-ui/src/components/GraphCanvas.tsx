@@ -167,15 +167,9 @@ function StudioNodeCard({ data }: NodeProps<Node<AegisFlowNodeData>>) {
 
 const nodeTypes = { studioNode: StudioNodeCard };
 
-const STUDIO_POSITIONS: Record<string, { x: number; y: number }> = {
-  'SEC-42': { x: 40, y: 30 },
-  'QA-18': { x: 40, y: 245 },
-  'INFRA-09': { x: 40, y: 460 },
-  'PAY-204': { x: 375, y: 230 },
-  'REL-101': { x: 710, y: 125 },
-  RESTRICTED: { x: 375, y: 465 },
-  'INC-77': { x: 710, y: 465 },
-};
+function computeStudioPosition(idx: number): { x: number; y: number } {
+  return { x: 60 + (idx % 3) * 335, y: 50 + Math.floor(idx / 3) * 220 };
+}
 
 export function GraphCanvas({
   nodes,
@@ -196,10 +190,7 @@ export function GraphCanvas({
 }) {
   const flowNodes: Node<AegisFlowNodeData>[] = useMemo(() => {
     return nodes.map((n, idx) => {
-      const preset = STUDIO_POSITIONS[n.externalKey] ?? {
-        x: 60 + (idx % 3) * 320,
-        y: 50 + Math.floor(idx / 3) * 220,
-      };
+      const preset = computeStudioPosition(idx);
       return {
         id: n.id,
         type: 'studioNode',

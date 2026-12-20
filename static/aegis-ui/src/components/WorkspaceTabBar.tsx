@@ -39,12 +39,12 @@ const TONE_DOT_COLORS: Record<NonNullable<WorkspaceTab['tone']>, string> = {
 };
 
 const QUICK_NEW_TAB_PRESETS: Array<{ label: string; page: NavPageId; targetKey?: string; tone: WorkspaceTab['tone'] }> = [
-  { label: 'Butterfly · REL-101 (Release Gate)', page: 'simulation', targetKey: 'REL-101', tone: 'amber' },
-  { label: 'Butterfly · INC-77 (Restricted Unknown)', page: 'simulation', targetKey: 'INC-77', tone: 'coral' },
-  { label: 'Organizational Graph · MeridianPay', page: 'graph', tone: 'lavender' },
+  { label: 'Butterfly Counterfactual Simulation', page: 'simulation', tone: 'amber' },
+  { label: 'Organizational Graph Explorer', page: 'graph', tone: 'lavender' },
+  { label: 'Policy-as-Code Studio', page: 'policies', tone: 'lavender' },
   { label: 'Action Gateway Queue', page: 'gateway', tone: 'emerald' },
   { label: 'Approval Center (SoD Review)', page: 'approvals', tone: 'amber' },
-  { label: 'Agents & MCP Tool Harness', page: 'agents', tone: 'lavender' },
+  { label: 'Rovo & MCP Agent Console', page: 'agents', tone: 'lavender' },
   { label: 'Hash-Chained Evidence Ledger', page: 'ledger', tone: 'emerald' },
 ];
 

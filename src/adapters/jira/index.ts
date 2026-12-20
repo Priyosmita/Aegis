@@ -48,6 +48,105 @@ export class ForgeJiraGateway implements JiraGateway {
     };
   }
 
+  async fetchIssueSubgraph(
+    issueKey: string,
+    asSystem = false
+  ): Promise<{ nodes: GraphNode[]; edges: GraphEdge[] }> {
+    const cleanKey = issueKey.replace(/[^A-Za-z0-9_-]/g, '');
+    if (!cleanKey) return { nodes: [], edges: [] };
+    const client = asSystem ? api.asApp() : api.asUser();
+    const res = await client.requestJira(
+      route`/rest/api/3/issue/${cleanKey}?fields=summary,status,issuetype,priority,assignee,labels,issuelinks,project,updated`
+    );
+    if (!res.ok) return { nodes: [], edges: [] };
+    const issue = (await res.json()) as {
+      id: string;
+      key: string;
+      fields: {
+        summary?: string;
+        status?: { name?: string; statusCategory?: { key?: string } };
+        issuetype?: { name?: string };
+        priority?: { name?: string };
+        assignee?: { accountId?: string; displayName?: string } | null;
+        labels?: string[];
+        project?: { key?: string };
+        updated?: string;
+        issuelinks?: Array<{
+          id: string;
+          type?: { name?: string };
+          inwardIssue?: { id: string; key: string; fields?: { summary?: string; status?: { name?: string; statusCategory?: { key?: string } } } };
+          outwardIssue?: { id: string; key: string; fields?: { summary?: string; status?: { name?: string; statusCategory?: { key?: string } } } };
+        }>;
+      };
+    };
+
+    const nowIso = new Date().toISOString();
+    const f = issue.fields;
+    const nodes: GraphNode[] = [
+      {
+        id: `node-${issue.key.toLowerCase()}`,
+        cloudId: this.cloudId,
+        nodeType: f.issuetype?.name?.toLowerCase() === 'epic' ? 'EPIC' : 'WORK_ITEM',
+        externalKey: issue.key,
+        title: f.summary ?? issue.key,
+        projectKey: f.project?.key ?? issue.key.split('-')[0],
+        statusName: f.status?.name,
+        statusCategory: normalizeStatusCategory(f.status?.statusCategory?.key),
+        issueType: f.issuetype?.name,
+        priority: f.priority?.name,
+        assigneeAccountId: f.assignee?.accountId,
+        assigneeDisplayName: f.assignee?.displayName,
+        labels: f.labels ?? [],
+        metadata: { jiraId: issue.id },
+        provenance: {
+          source: 'JIRA_REST_V3',
+          sourceId: issue.id,
+          sourceVersion: f.updated,
+          fetchedAt: nowIso,
+          status: 'VERIFIED',
+          confidence: 1,
+        },
+        updatedAt: f.updated ?? nowIso,
+      },
+    ];
+    const edges: GraphEdge[] = [];
+
+    for (const link of f.issuelinks ?? []) {
+      const typeName = link.type?.name?.toLowerCase() ?? '';
+      const edgeType = typeName.includes('block') ? 'BLOCKS' : 'DEPENDS_ON';
+      const linked = link.outwardIssue ?? link.inwardIssue;
+      if (!linked) continue;
+      const linkedId = `node-${linked.key.toLowerCase()}`;
+      if (!nodes.some((n) => n.id === linkedId)) {
+        nodes.push({
+          id: linkedId,
+          cloudId: this.cloudId,
+          nodeType: 'WORK_ITEM',
+          externalKey: linked.key,
+          title: linked.fields?.summary ?? linked.key,
+          projectKey: linked.key.split('-')[0],
+          statusName: linked.fields?.status?.name,
+          statusCategory: normalizeStatusCategory(linked.fields?.status?.statusCategory?.key),
+          labels: [],
+          metadata: { jiraId: linked.id },
+          provenance: { source: 'JIRA_REST_V3', sourceId: linked.id, fetchedAt: nowIso, status: 'VERIFIED', confidence: 1 },
+          updatedAt: nowIso,
+        });
+      }
+      edges.push({
+        id: `edge-${link.id}-${link.outwardIssue ? 'out' : 'in'}`,
+        cloudId: this.cloudId,
+        sourceId: link.outwardIssue ? `node-${issue.key.toLowerCase()}` : linkedId,
+        targetId: link.outwardIssue ? linkedId : `node-${issue.key.toLowerCase()}`,
+        edgeType,
+        metadata: { linkType: link.type?.name },
+        provenance: { source: 'JIRA_REST_V3', sourceId: link.id, fetchedAt: nowIso, status: 'VERIFIED', confidence: 1 },
+        updatedAt: nowIso,
+      });
+    }
+    return { nodes, edges };
+  }
+
   async searchProjectIssues(
     projectKeys: string[],
     asSystem = false

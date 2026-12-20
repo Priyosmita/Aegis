@@ -521,31 +521,6 @@ export function GlobalAppShell({
             />
 
             <div className="hidden md:flex shrink-0 items-center gap-2">
-              {bootstrap.bridgeMode === 'LOCAL_SIMULATOR' && (
-                <button
-                  type="button"
-                  onClick={() => onSwitchPersona(isSecLead ? 'RELEASE_ENG' : 'SECURITY_LEAD')}
-                  className="inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-[11.5px] font-mono-tabular cursor-pointer transition-transform active:scale-95"
-                  style={{
-                    backgroundColor: 'var(--bg-surface)',
-                    border: '1px solid var(--border-strong)',
-                    color: 'var(--text-primary)',
-                  }}
-                  title="Switch active user persona to test Separation of Duties (SoD)"
-                >
-                  <UserCheck className="h-3.5 w-3.5" style={{ color: 'var(--accent)' }} />
-                  <span className="hidden lg:inline">{isSecLead ? 'Priya · SecLead' : 'Aarav · RelEng'}</span>
-                  <span className="lg:hidden">{isSecLead ? 'SecLead' : 'RelEng'}</span>
-                </button>
-              )}
-
-              {bootstrap.bridgeMode === 'LOCAL_SIMULATOR' && (
-                <PrimaryButton variant="secondary" size="sm" onClick={onToggleSurfacePreview}>
-                  <Layers className="h-3.5 w-3.5" />
-                  <span className="hidden xl:inline">Issue Panel</span>
-                </PrimaryButton>
-              )}
-
               <PrimaryButton variant="secondary" size="sm" onClick={onScanRadar}>
                 <RefreshCw className="h-3.5 w-3.5" />
                 <span className="hidden lg:inline">Scan</span>

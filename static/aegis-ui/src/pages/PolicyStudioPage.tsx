@@ -42,15 +42,15 @@ export function PolicyStudioPage({
   const [confluenceInput, setConfluenceInput] = useState('');
   const [linkStatus, setLinkStatus] = useState<{ driftDetected: boolean; message: string } | null>(null);
 
-  const [slug, setSlug] = useState('POL-CUSTOM-001');
-  const [name, setName] = useState('Payment Infrastructure Freeze Gate');
-  const [description, setDescription] = useState('Require all linked INFRA tasks to be Done before production release.');
+  const [slug, setSlug] = useState('POL-SEC-GATE-001');
+  const [name, setName] = useState('Blocking Dependency Completion Gate');
+  const [description, setDescription] = useState('Require all linked blocking dependencies to be Done before transition.');
   const [enforcement, setEnforcement] = useState<Policy['enforcement']>('MANDATORY');
   const [onFailure] = useState<Policy['onFailure']>('BLOCK');
   const [onUnknown, setOnUnknown] = useState<Policy['onUnknown']>('BLOCK');
-  const [projectKey, setProjectKey] = useState('REL');
-  const [targetStatus, setTargetStatus] = useState('Approved');
-  const [linkedProjectKey, setLinkedProjectKey] = useState('INFRA');
+  const [projectKey, setProjectKey] = useState('');
+  const [targetStatus, setTargetStatus] = useState('Done');
+  const [linkedProjectKey, setLinkedProjectKey] = useState('');
   const [requireSoD, setRequireSoD] = useState(false);
 
   const handleSubmitDraft = (e: React.FormEvent) => {
@@ -289,7 +289,7 @@ export function PolicyStudioPage({
                     <PillInput
                       value={confluenceInput}
                       onChange={(e) => setConfluenceInput(e.target.value)}
-                      placeholder={activePolicy.confluencePageId ?? 'Page ID (e.g. conf-gov-401 or drift-demo)'}
+                      placeholder={activePolicy.confluencePageId ?? 'Numeric Confluence Page ID (e.g. 131073)'}
                       className="flex-1 min-w-[180px] font-mono-tabular text-[12px]"
                     />
                     <PrimaryButton

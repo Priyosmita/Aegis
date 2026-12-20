@@ -55,7 +55,7 @@ export function IntegrityRadarPage({
         {visible.length === 0 ? (
           <EmptyState
             title="All Organizational Commitments Valid"
-            description="No active drift or stale approvals detected. Reopen SEC-42 from Overview or Issue Panel to watch Integrity Radar invalidate active approvals."
+            description="No active drift or stale approvals detected. Integrity Radar automatically opens findings when linked Jira dependencies change state."
           />
         ) : (
           <div className="overflow-x-auto">
