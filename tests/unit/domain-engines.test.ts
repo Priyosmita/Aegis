@@ -11,6 +11,10 @@ import {
 import { detectCycles, traverseSubgraph } from '../../src/domain/graph';
 import { evaluatePolicy, kleeneAnd, kleeneNot, kleeneOr } from '../../src/domain/policy';
 import { runButterflySimulation } from '../../src/domain/butterfly';
+import { compareButterflyScenarios } from '../../src/domain/butterfly/compare';
+import { detectPolicyConflicts } from '../../src/domain/policy/conflicts';
+import { InMemoryAegisRepository } from '../../src/adapters/storage-kvs/memory-repo';
+import { AegisGovernanceService } from '../../src/application/governance-service';
 import { buildMeridianPayState } from '../../src/shared/fixtures/meridianpay';
 
 describe('Crypto & Hash Chain (BE-01)', () => {
@@ -123,5 +127,48 @@ describe('Butterfly Counterfactual Engine (BE-05)', () => {
     expect(sim.verdict).toBe('REVIEW');
     expect(sim.evidenceFingerprint).toHaveLength(64);
     expect(frozenNodes.find((n) => n.externalKey === 'REL-101')?.statusName).toBe('Ready for Approval');
+  });
+
+  it('compares multiple scenarios and ranks lowest risk first', () => {
+    const state = buildMeridianPayState('test-cloud');
+    const cmp = compareButterflyScenarios({
+      cloudId: 'test-cloud',
+      scenarios: [
+        { targetExternalKey: 'INC-77', actionType: 'JIRA_CLOSE_INCIDENT', targetTransitionName: 'Closed' },
+        { targetExternalKey: 'REL-101', actionType: 'JIRA_TRANSITION_ISSUE', targetTransitionName: 'Approved' },
+      ],
+      nodes: state.nodes,
+      edges: state.edges,
+      policies: state.policies,
+    });
+    expect(cmp.scenarios).toHaveLength(2);
+    expect(cmp.recommendedIndex).toBe(1);
+    expect(cmp.scenarios[cmp.recommendedIndex].verdict).toBe('REVIEW');
+  });
+});
+
+describe('Policy Conflicts, CSV Export & Agent Harness (BE-07 / BE-10 / BE-13)', () => {
+  it('detects overlapping published policies with differing failure posture', () => {
+    const state = buildMeridianPayState('test-cloud');
+    const conflicts = detectPolicyConflicts(state.policies);
+    expect(conflicts.length).toBeGreaterThanOrEqual(1);
+    expect(conflicts.some((c) => c.policyBSlug === 'POL-SOD-001')).toBe(true);
+  });
+
+  it('neutralizes CSV formula injection in ledger exports and runs prompt-injection harness safely', async () => {
+    const repo = new InMemoryAegisRepository();
+    const svc = new AegisGovernanceService(repo);
+    const caller = { cloudId: 'test-cloud', accountId: 'acc-dev1-rel', displayName: 'Aarav Mehta' };
+
+    const harness = await svc.runAgentHarnessTool(caller, 'aegis-prompt-injection-test', 'mcp-meridian-release-bot');
+    expect(harness.verdict).toBe('REVIEW');
+
+    const state = await repo.loadState('test-cloud');
+    state.ledger[0].actorDisplayName = '=cmd|"/C calc"!A0';
+    await repo.saveState('test-cloud', state);
+
+    const csv = await svc.exportEvidenceLedger(caller, 'CSV');
+    expect(csv.content).toContain(`"'=cmd|`);
+    expect(csv.chainIntegritySummary.checkedCount).toBeGreaterThanOrEqual(2);
   });
 });

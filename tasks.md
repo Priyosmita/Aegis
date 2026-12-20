@@ -17,10 +17,10 @@
 
 ## Day 1 — Shared Kickoff (Both Tracks, Hours 0–1.5)
 
-- [ ] **SH-01 `[P0]` Toolchain & Strict TypeScript Setup** *(~30m)*
+- [x] **SH-01 `[P0]` Toolchain & Strict TypeScript Setup** *(~30m)*
   - Configure root `tsconfig.json`, `vitest.config.ts`, `eslint.config.mjs` (enforcing zero `@forge/*` imports inside `src/domain/**`), and npm scripts (`typecheck`, `test`, `build:ui`, `lint`).
   - Verify `npx @forge/cli lint` works locally without touching the registered App ID.
-- [ ] **SH-02 `[P0]` Shared Domain Contracts, Zod Schemas & MeridianPay Fixtures** *(~60m)*
+- [x] **SH-02 `[P0]` Shared Domain Contracts, Zod Schemas & MeridianPay Fixtures** *(~60m)*
   - Files: `src/shared/types/**`, `src/shared/schemas/**`, `src/shared/errors/**`, `src/shared/fixtures/meridianpay.ts`, `src/domain/ports/**`.
   - Lock canonical types for `GraphNode`, `GraphEdge`, `Provenance`, `Policy`, `PolicyExpr` (Kleene 3-valued), `SimulationResult`, `ActionRequest`, `ApprovalRecord`, `IntegrityFinding`, `RemediationPlan`, `LedgerEntry`, and `ApiResponse<T>`.
   - Export deterministic MeridianPay fixtures so Frontend can build all screens immediately while Backend wires live Jira + SQL.
@@ -31,29 +31,29 @@
 
 ### Day 1 — Core Engines, Storage & Jira Adapter
 
-- [ ] **BE-01 `[P0]` Pure Crypto & Hash-Chain Module** *(~1h)*
+- [x] **BE-01 `[P0]` Pure Crypto & Hash-Chain Module** *(~1h)*
   - Files: `src/domain/crypto/canonical.ts`, `src/domain/crypto/fingerprints.ts`, `src/domain/crypto/hash-chain.ts`.
   - Implement key-sorted canonical JSON serialization, `computeActionFingerprint()`, `computeEvidenceFingerprint()`, and `computeLedgerEntryHash()` + `verifyHashChain()`.
   - Unit tests: key-order invariance + 1-byte tamper detection.
-- [ ] **BE-02 `[P0]` Pure Organizational Graph Engine** *(~1.5h)*
+- [x] **BE-02 `[P0]` Pure Organizational Graph Engine** *(~1.5h)*
   - Files: `src/domain/graph/**`.
   - Implement bounded BFS/DFS traversal (`maxDepth <= 6`, `maxNodes <= 250`), reverse-dependency lookup, 3-color cycle detection, and staleness evaluation.
   - Unit + property tests (`fast-check`): cyclic graphs always terminate cleanly.
-- [ ] **BE-03 `[P0]` Persistence Layer: Forge SQL Migrations & Repositories + KVS Leases** *(~2h)*
+- [x] **BE-03 `[P0]` Persistence Layer: Forge SQL Migrations & Repositories + KVS Leases** *(~2h)*
   - Files: `src/adapters/storage-sql/**`, `src/adapters/storage-kvs/**`.
   - Create the 11 Forge SQL tables from [docs/09-data-architecture.md](./docs/09-data-architecture.md) (or activate KVS fallback if SQL provisioning blocks >45m).
   - Implement KVS execution leases (`lock:exec:<targetNodeId>`), idempotency keys (`idem:act:<hash>`), event dedupe (`evt:seen:<eventId>`), and per-actor rate limiter (`10 req/min`).
-- [ ] **BE-04 `[P0]` Pure 3-Valued Kleene Policy Engine + 5 Fintech Policy Templates** *(~2h)*
+- [x] **BE-04 `[P0]` Pure 3-Valued Kleene Policy Engine + 5 Fintech Policy Templates** *(~2h)*
   - Files: `src/domain/policy/**`.
   - Implement recursive Kleene 3-valued evaluator (`TRUE`, `FALSE`, `UNKNOWN`) for all AST operators (`AND`, `OR`, `NOT`, `FIELD_EQUALS`, `FIELD_IN`, `HAS_LABEL`, `ALL_LINKED_MATCH`, `MIN_LINKED_COUNT`, `REQUIRES_INDEPENDENT_APPROVAL`, `EVIDENCE_FRESH_WITHIN`, `CONFLUENCE_POLICY_CURRENT`).
   - Enforce fail-closed `UNKNOWN` (`BLOCK` or `REVIEW`, NEVER `ALLOW`).
   - Ship 5 built-in MeridianPay templates (`POL-SEC-001`, `POL-QA-001`, `POL-SOD-001`, `POL-INC-001`, `POL-FRESH-001`).
   - Unit + property tests proving `UNKNOWN` never yields `ALLOW` for any `MANDATORY` policy.
-- [ ] **BE-05 `[P0]` Pure Butterfly Counterfactual Engine & Deterministic Remediation Planner** *(~2h)*
+- [x] **BE-05 `[P0]` Pure Butterfly Counterfactual Engine & Deterministic Remediation Planner** *(~2h)*
   - Files: `src/domain/butterfly/**`, `src/domain/remediation/**`.
   - Implement immutable copy-on-write state overlay (`beforeState` vs `afterState`), multi-hop impact propagation with explainable `impactPath`s, approval-invalidation detection, deterministic `riskScore`, and topologically ordered Remediation Planner (deepest blockers first, owner-attributed, zero illegal bypasses).
   - Unit tests with `Object.freeze()` inputs asserting zero mutation.
-- [ ] **BE-06 `[P0]` Jira REST API v3 Adapter & Incremental Graph Sync Service** *(~2h)*
+- [x] **BE-06 `[P0]` Jira REST API v3 Adapter & Incremental Graph Sync Service** *(~2h)*
   - Files: `src/adapters/jira/**`, `src/application/sync-service/**`.
   - Implement `asUser()` and `asApp()` wrappers for `POST /rest/api/3/search/jql` (token pagination), `GET /issue/{key}`, `GET/POST /issue/{key}/transitions`, `/issueLinks`, and `GET /rest/api/3/mypermissions`.
   - Implement batched `asUser()` visibility check for permission-aware node redaction (`RESTRICTED_DEPENDENCY`).
@@ -61,34 +61,34 @@
 
 ### Day 2 — Action Gateway, Approvals, Radar, Ledger, Resolvers & P1 Differentiators
 
-- [ ] **BE-07 `[P0]` AuthZ / Redaction Guard, Approval Service (SoD) & Evidence Ledger Service** *(~2h)*
+- [x] **BE-07 `[P0]` AuthZ / Redaction Guard, Approval Service (SoD) & Evidence Ledger Service** *(~2h)*
   - Files: `src/application/authz/**`, `src/application/approval-service/**`, `src/application/ledger-service/**`.
   - Derive `accountId` & `cloudId` strictly from Forge `req.context` (never client payload); bootstrap installing Jira admin as `GOVERNANCE_ADMIN`.
   - Enforce server-side Separation of Duties (`approverAccountId !== requesterAccountId`), role checks, pre-sign-off freshness validation, expiration, revocation, and `approval_evidence_refs` indexing.
   - Wire append-only hash-chained Evidence Ledger (`append`, `query`, `verifyChain`, `exportAudit` JSON/CSV with CSV formula-injection escaping).
-- [ ] **BE-08 `[P0]` Action Gateway (12-Stage Controlled Execution Lifecycle)** *(~2.5h)*
+- [x] **BE-08 `[P0]` Action Gateway (12-Stage Controlled Execution Lifecycle)** *(~2.5h)*
   - Files: `src/application/action-gateway/**`.
   - Implement `requestAction()` (fresh fetch → Butterfly → Policy → Verdict → `ActionRequest` + pending `ApprovalRecord`s → Ledger).
   - Implement `executeAction()` (idempotency check → KVS execution lease → synchronous live Jira refresh → recompute `evidenceFingerprint` → block & mark `STALE` on mismatch → `POST /transitions` → verify live Jira status → mark `CONSUMED` → Ledger).
   - Security tests: self-approval, parameter swap, replay, stale approval, prompt-injection rationale, concurrent lease collision.
-- [ ] **BE-09 `[P0]` Integrity Radar & Forge Event/Scheduled Triggers** *(~2h)*
+- [x] **BE-09 `[P0]` Integrity Radar & Forge Event/Scheduled Triggers** *(~2h)*
   - Files: `src/application/integrity-radar/**`, `src/adapters/triggers/**`.
   - Handle `avi:jira:updated:issue`, `avi:jira:created:issue`, `avi:jira:created:issuelink`, `avi:jira:deleted:issuelink` with KVS event deduplication and live timestamp monotonicity check.
   - Reverse-dependency lookup (`approval_evidence_refs` + reverse BFS) → mark impacted approvals `STALE` → upsert deduplicated `IntegrityFinding` → append to Ledger.
   - Implement `scheduledTrigger` reconciliation + manual `runRadarScanNow` trigger.
-- [ ] **BE-10 `[P0]` UI Resolvers, Agent Simulation Harness, Demo Seeder Endpoint & P0 `manifest.yml`** *(~2h)*
+- [x] **BE-10 `[P0]` UI Resolvers, Agent Simulation Harness, Demo Seeder Endpoint & P0 `manifest.yml`** *(~2h)*
   - Files: `src/adapters/resolvers/*.resolver.ts`, `src/application/rovo-tools/**`, `src/index.ts`, `manifest.yml`.
   - Wire all P0 resolvers from [docs/20-api-contracts.md](./docs/20-api-contracts.md) with strict Zod input validation.
   - Wire the 8 governance tool handlers (`aegis-inspect-graph`, `aegis-simulate-action`, `aegis-evaluate-policy`, `aegis-plan-remediation`, `aegis-explain-decision`, `aegis-list-findings`, `aegis-request-governed-action`, `aegis-execute-approved-action`) so they are immediately callable via the UI Agent Simulation Harness (and ready for `rovo:agent` / `rovo:mcp`).
   - Wire MeridianPay synthetic demo seeder (`seedDemoOrganization`) that dynamically discovers Jira project transition IDs.
   - Update `manifest.yml` (`jira:globalPage`, `jira:issuePanel`, `trigger`, `scheduledTrigger`, `memoryMB: 512`, P0 scopes `read:jira-work`, `write:jira-work`, `read:jira-user`, `storage:app`) and pass `npx @forge/cli lint`.
-- [ ] **BE-11 `[P0]` Automated 15-Step Flagship Integration Test** *(~1h)*
+- [x] **BE-11 `[P0]` Automated 15-Step Flagship Integration Test** *(~1h)*
   - File: `tests/integration/meridianpay-flagship.test.ts`.
   - Automate the entire 15-step MeridianPay arc end-to-end against in-memory SQL/KVS + fake Jira adapter and verify green hash-chain integrity.
 - [ ] **BE-12 `[P1]` Native Rovo Guardian (`rovo:agent`) + `rovo:mcp` Server** *(~2h — Start after P0 live gate)*
   - Files: `src/adapters/rovo/**`, `manifest.yml` (`app.rovo`, `rovo:agent`, `rovo:mcp`, 8 `action` modules).
   - Add LLM output sanitizer (`sanitizeForLlm`) wrapping untrusted Jira fields in explicit data delimiters + adversarial prompt-injection tests.
-- [ ] **BE-13 `[P1]` Confluence REST v2 Policy Drift, Policy Conflict Detector & Scenario Comparison** *(~2h — Stretch)*
+- [x] **BE-13 `[P1]` Confluence REST v2 Policy Drift, Policy Conflict Detector & Scenario Comparison** *(~2h — Stretch)*
   - Files: `src/adapters/confluence/**`, `src/domain/policy/conflicts.ts`, `src/domain/butterfly/compare.ts`.
   - Link policies to Confluence page versions (`/wiki/api/v2/pages/{id}`), monitor `avi:confluence:updated:page`, and expose conflict detection + 2–4 scenario Butterfly comparison.
 - [ ] **BE-14 `[P1]` Optional `jira:workflowValidator` (Preview) & Teamwork Graph Enrichment** *(~1.5h — Stretch)*

@@ -12,7 +12,7 @@ modules:
       resource: main
       resolver:
         function: resolver
-      viewportSize: medium
+      viewportSize: large
       title: AEGIS Governance
       icon: https://developer.atlassian.com/platform/forge/images/issue-panel-icon.svg
   trigger:
@@ -21,6 +21,8 @@ modules:
       events:
         - avi:jira:updated:issue
         - avi:jira:created:issue
+        - avi:jira:created:issuelink
+        - avi:jira:deleted:issuelink
   scheduledTrigger:
     - key: aegis-radar-reconcile
       function: radar-schedule-fn

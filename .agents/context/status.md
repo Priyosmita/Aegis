@@ -1,7 +1,7 @@
 # AEGIS — Live Project Status & Active Context
 
-> **Last Updated:** 2026-12-20 (Frontend Complete + Bridge/P1 UI Wired — Starting Backend Integration)
-> **Current Phase:** **BACKEND TRACK & LIVE INTEGRATION (`src/` + `manifest.yml`)**
+> **Last Updated:** 2026-12-20 (v3.0.0 Deployed & Verified Live on `one-atlas-y3b4h.atlassian.net` — Polish Pass Complete)
+> **Current Phase:** **LIVE ON `development` (`FORGE_LIVE`) — READY FOR RE-DEPLOY & CODEGEIST DEMO**
 
 ## 1. Completed Milestones
 - [x] Repository & local environment audited (`aegis/` repo, Forge App ID `ari:cloud:ecosystem::app/8189a387-d72a-4b40-99ab-79e594cb5ac4`, Node `v24.15.0`, npm `11.12.1`).
@@ -10,7 +10,9 @@
 - [x] Shared canonical TypeScript contracts authored in `src/shared/types/index.ts`.
 - [x] **Frontend Track Complete (`FE-01`–`FE-13`):** Full Vite + React 19 + TS + Tailwind v4 + `@xyflow/react` Custom UI in `static/aegis-ui/` (11 Global Page views + Issue Panel + Forge Bridge/Local MeridianPay simulator). Verified with zero errors via `tsc -b && vite build`.
 - [x] **UI Polish & Multi-Tab Redesign (`031a911`):** Atomic `useReducer` workspace tab bar, studio dotted graph canvas with attribution removed, bespoke geometric glyphs, viewport-locked collapsed rail, mobile drawer, dismissible Issue Panel modal, custom `PillSelect` chevrons.
-- [x] **Frontend Bridge & P1 Hooks Wired:** Created `src/api/bridge.ts` and `src/hooks/useAegisData.ts` (TanStack Query + `invokeBridgeOrFallback`), updated `App.tsx`, added Confluence Page ID linker + drift banner in `PolicyStudioPage.tsx`, and added live Jira project sync + role assignment form in `SettingsPage.tsx`. Verified via `tsc -b && vite build` (`1.12s`, 0 errors).
+- [x] **Frontend Bridge & P1 Hooks Wired:** Created `src/api/bridge.ts` and `src/hooks/useAegisData.ts` (TanStack Query + `invokeBridgeOrFallback`), updated `App.tsx`, added Confluence Page ID linker + drift banner in `PolicyStudioPage.tsx`, and added live Jira project sync + role assignment form in `SettingsPage.tsx`.
+- [x] **Live Deployment Verified:** `aegis` `v3.0.0` deployed to `development` (Runs on Atlassian eligible) and upgraded on `one-atlas-y3b4h.atlassian.net`. Confirmed `FORGE_LIVE` bridge mode on `jira:globalPage` (dark mode) and live `jira:issuePanel` on `ITO-9540` (light mode).
+- [x] **Backend Polish Pass (`BE-07`–`BE-13`):** Added `revokeApproval`, `exportEvidenceLedger` (with OWASP CSV formula-injection neutralization), `compareButterflyScenarios`, `detectPolicyConflicts`, `runAgentHarnessTool` (8 tools + prompt-injection test), `issuelink` event triggers, and bumped `jira:issuePanel` `viewportSize` to `large`.
 
 ## 2. Active Milestone (Completed — Ready for Live Jira Deploy Gate `INT-01`)
 - [x] **Backend P0 Core & Integration (`SH-01`–`BE-11`):**

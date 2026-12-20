@@ -322,6 +322,70 @@ resolver.define('seedDemoOrganization', (req) =>
   })
 );
 
+resolver.define('revokeApproval', (req) =>
+  wrap(() => {
+    const schema = z.object({ approvalId: z.string().min(1), reason: z.string().default('') });
+    const parsed = schema.parse(req.payload ?? {});
+    const caller = makeContext(req);
+    return makeService(caller.cloudId).revokeApproval(caller, parsed.approvalId, parsed.reason);
+  })
+);
+
+resolver.define('exportEvidenceLedger', (req) =>
+  wrap(() => {
+    const schema = z.object({ format: z.enum(['JSON', 'CSV']).default('JSON') });
+    const parsed = schema.parse(req.payload ?? {});
+    const caller = makeContext(req);
+    return makeService(caller.cloudId).exportEvidenceLedger(caller, parsed.format);
+  })
+);
+
+resolver.define('compareButterflyScenarios', (req) =>
+  wrap(() => {
+    const schema = z.object({
+      scenarios: z
+        .array(
+          z.object({
+            targetExternalKey: z.string().min(1),
+            actionType: z.enum([
+              'JIRA_TRANSITION_ISSUE',
+              'JIRA_APPROVE_RELEASE',
+              'JIRA_CLOSE_INCIDENT',
+              'JIRA_UPDATE_DUE_DATE',
+              'JIRA_CREATE_REMEDIATION_TASK',
+            ]),
+            targetTransitionName: z.string().min(1),
+          })
+        )
+        .min(1)
+        .max(4),
+    });
+    const parsed = schema.parse(req.payload ?? {});
+    const caller = makeContext(req);
+    return makeService(caller.cloudId).compareScenarios(caller, parsed.scenarios);
+  })
+);
+
+resolver.define('detectPolicyConflicts', (req) =>
+  wrap(() => {
+    const caller = makeContext(req);
+    return makeService(caller.cloudId).detectConflicts(caller);
+  })
+);
+
+resolver.define('runAgentHarnessTool', (req) =>
+  wrap(() => {
+    const schema = z.object({
+      toolName: z.string().min(1),
+      agentId: z.string().min(1),
+      args: z.record(z.string(), z.unknown()).optional(),
+    });
+    const parsed = schema.parse(req.payload ?? {});
+    const caller = makeContext(req);
+    return makeService(caller.cloudId).runAgentHarnessTool(caller, parsed.toolName, parsed.agentId, parsed.args);
+  })
+);
+
 export const handler = resolver.getDefinitions();
 
 export async function onJiraEvent(event: {
