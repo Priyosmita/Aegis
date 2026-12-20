@@ -1310,6 +1310,95 @@ export const localSimulator = {
     if (f && f.status === 'OPEN') f.status = 'ACKNOWLEDGED';
   },
 
+  linkConfluencePolicy(
+    policyId: string,
+    confluencePageId: string,
+    confluencePageTitle?: string
+  ): { policy: Policy; pageVersion: number; driftDetected: boolean } {
+    const pol = state.policies.find((p) => p.id === policyId);
+    if (!pol) {
+      throw new Error(`NOT_FOUND: Policy ${policyId} not found.`);
+    }
+    const cleanId = confluencePageId.trim();
+    const isDriftDemo = cleanId.toLowerCase().includes('drift');
+    const pageVersion = pol.confluencePageVersion ? pol.confluencePageVersion : 1;
+    const liveVersion = isDriftDemo ? pageVersion + 1 : pageVersion;
+    pol.confluencePageId = cleanId;
+    pol.confluencePageTitle = confluencePageTitle ?? `Confluence Governance Spec (${cleanId})`;
+    pol.confluencePageVersion = pageVersion;
+    pol.confluenceLiveVersion = liveVersion;
+    pol.updatedAt = nowIso();
+    appendLedger(state, {
+      correlationId: `corr-conf-${pol.id}`,
+      eventType: 'POLICY_PUBLISHED',
+      actorAccountId: state.activePersona.accountId,
+      actorDisplayName: state.activePersona.displayName,
+      actorType: 'HUMAN',
+      payload: {
+        action: 'CONFLUENCE_POLICY_LINKED',
+        policySlug: pol.slug,
+        confluencePageId: cleanId,
+        pageVersion,
+        liveVersion,
+        driftDetected: liveVersion > pageVersion,
+      },
+    });
+    return { policy: pol, pageVersion, driftDetected: liveVersion > pageVersion };
+  },
+
+  syncJiraProjects(projectKeys: string[]): {
+    syncedNodes: number;
+    syncedEdges: number;
+    durationMs: number;
+    findingsOpened: number;
+  } {
+    const ts = nowIso();
+    const normalized = projectKeys.map((k) => k.trim().toUpperCase()).filter(Boolean);
+    state.lastSyncedAt = ts;
+    for (const cov of state.coverage) {
+      if (normalized.length === 0 || normalized.includes(cov.projectKey)) {
+        cov.lastSyncedAt = ts;
+      }
+    }
+    const syncedNodes =
+      normalized.length === 0
+        ? state.nodes.length
+        : state.nodes.filter((n) => (n.projectKey ? normalized.includes(n.projectKey) : false)).length;
+    const syncedEdges = state.edges.length;
+    return { syncedNodes, syncedEdges, durationMs: 148, findingsOpened: 0 };
+  },
+
+  upsertRoleAssignment(input: {
+    accountId: string;
+    displayName: string;
+    role: GovernanceRole;
+    projectScope: string[];
+  }): { assignment: GovernanceRoleAssignment } {
+    const ts = nowIso();
+    const scope = input.projectScope.map((s) => s.trim().toUpperCase()).filter(Boolean);
+    const existing = state.roleAssignments.find(
+      (r) => r.accountId === input.accountId.trim() && r.role === input.role
+    );
+    if (existing) {
+      existing.displayName = input.displayName.trim() || existing.displayName;
+      existing.projectScope = scope.length > 0 ? scope : ['*'];
+      existing.assignedBy = state.activePersona.displayName;
+      existing.assignedAt = ts;
+      return { assignment: existing };
+    }
+    const assignment: GovernanceRoleAssignment = {
+      id: `role-${Date.now().toString(36)}`,
+      accountId: input.accountId.trim(),
+      displayName: input.displayName.trim() || input.accountId.trim(),
+      role: input.role,
+      projectScope: scope.length > 0 ? scope : ['*'],
+      assignedBy: state.activePersona.displayName,
+      assignedAt: ts,
+    };
+    state.roleAssignments.unshift(assignment);
+    return { assignment };
+  },
+
   verifyLedgerChain(): ChainVerificationResult {
     let prevHash = GENESIS_HASH;
     for (const entry of state.ledger) {

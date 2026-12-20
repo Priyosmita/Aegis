@@ -1,7 +1,9 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
+import { aegisBridge } from '@/api/bridge';
 import { getForgeViewContext, initForgeTheme, isRunningInsideForge, subscribeToJiraIssueChanges } from '@/api/client';
 import { localSimulator } from '@/api/simulator';
+import { useAegisData } from '@/hooks/useAegisData';
 import { useWorkspaceTabs, type WorkspaceTab } from '@/hooks/useWorkspaceTabs';
 import { GlobalAppShell } from '@/layouts/GlobalAppShell';
 import { OverviewPage } from '@/pages/OverviewPage';
@@ -24,7 +26,6 @@ export function App() {
   /** Light-dismissable overlay modal when previewing Issue Panel from Global Console */
   const [issuePanelModalOpen, setIssuePanelModalOpen] = useState(false);
   const [issueKey, setIssueKey] = useState<string>('REL-101');
-  const [tick, setTick] = useState(0);
 
   const {
     tabs,
@@ -37,7 +38,25 @@ export function App() {
     updateTabViewState,
   } = useWorkspaceTabs();
 
-  const refresh = useCallback(() => setTick((t) => t + 1), []);
+  const moduleKey = embeddedJiraIssuePanel ? 'aegis-issue-panel' : 'aegis-global-page';
+  const {
+    bootstrap,
+    metrics,
+    subgraph,
+    nodes,
+    policies,
+    actionRequests,
+    findings,
+    ledger,
+    agents,
+    roleAssignments,
+    coverage,
+    invalidateAll,
+  } = useAegisData(moduleKey, issueKey, 'REL-101');
+
+  const refresh = useCallback(() => {
+    invalidateAll();
+  }, [invalidateAll]);
 
   useEffect(() => {
     initForgeTheme().then(setTheme);
@@ -71,15 +90,6 @@ export function App() {
     localStorage.setItem('aegis-theme', next);
   };
 
-  void tick;
-  const simState = localSimulator.getState();
-  const bootstrap = localSimulator.getBootstrapContext(
-    embeddedJiraIssuePanel ? 'aegis-issue-panel' : 'aegis-global-page',
-    issueKey
-  );
-  const metrics = localSimulator.getOverviewMetrics();
-  const subgraph = localSimulator.getGraphSubgraph('REL-101');
-
   const openButterflyTab = useCallback(
     (targetIssueKey: string) => {
       openInNewTab(
@@ -97,7 +107,7 @@ export function App() {
     [openInNewTab]
   );
 
-  const issueNode = simState.nodes.find((n) => n.externalKey === issueKey) ?? simState.nodes[0];
+  const issueNode = nodes.find((n) => n.externalKey === issueKey) ?? nodes[0];
 
   // Natively embedded inside a Jira issue iframe
   if (embeddedJiraIssuePanel) {
@@ -106,19 +116,20 @@ export function App() {
         <IssuePanelView
           issueKey={issueNode.externalKey}
           node={issueNode}
-          nodes={simState.nodes}
-          activeRequests={simState.actionRequests}
-          openFindings={simState.findings}
+          nodes={nodes}
+          activeRequests={actionRequests}
+          openFindings={findings}
           onSimulate={(key, transition) => localSimulator.runButterflySimulation(key, 'JIRA_TRANSITION_ISSUE', transition)}
           onRequestTransition={(key, transition, rationale) => {
-            localSimulator.requestGovernedAction({
-              targetExternalKey: key,
-              actionType: 'JIRA_TRANSITION_ISSUE',
-              transitionName: transition,
-              rationale,
-              actorType: 'HUMAN',
-            });
-            refresh();
+            void aegisBridge
+              .requestGovernedAction({
+                targetExternalKey: key,
+                actionType: 'JIRA_TRANSITION_ISSUE',
+                transitionName: transition,
+                rationale,
+                actorType: 'HUMAN',
+              })
+              .then(() => refresh());
           }}
           onSimulateDependencyFlip={(key, statusName, cat) => {
             localSimulator.simulateJiraStatusChange(key, statusName, cat);
@@ -136,9 +147,9 @@ export function App() {
           <OverviewPage
             bootstrap={bootstrap}
             metrics={metrics}
-            nodes={simState.nodes}
-            findings={simState.findings}
-            actionRequests={simState.actionRequests}
+            nodes={nodes}
+            findings={findings}
+            actionRequests={actionRequests}
             timeframe={tab.viewState.timeframe ?? 'WK'}
             onChangeTimeframe={(tf) => updateTabViewState(tab.id, { timeframe: tf })}
             onNavigate={(page) => focusOrOpenPageTab(page)}
@@ -153,11 +164,12 @@ export function App() {
       case 'radar':
         return (
           <IntegrityRadarPage
-            findings={simState.findings}
-            onScanNow={() => refresh()}
+            findings={findings}
+            onScanNow={() => {
+              void aegisBridge.runRadarScanNow().then(() => refresh());
+            }}
             onAcknowledge={(id) => {
-              localSimulator.acknowledgeFinding(id);
-              refresh();
+              void aegisBridge.acknowledgeFinding(id).then(() => refresh());
             }}
             onInspectButterflyInNewTab={openButterflyTab}
           />
@@ -185,15 +197,18 @@ export function App() {
               localSimulator.runButterflySimulation(key, actionType, transition)
             }
             onPromoteToGateway={(key, actionType, transition) => {
-              localSimulator.requestGovernedAction({
-                targetExternalKey: key,
-                actionType,
-                transitionName: transition,
-                rationale: `Promoted from Butterfly Simulation Tab (${key} → ${transition})`,
-                actorType: 'HUMAN',
-              });
-              refresh();
-              focusOrOpenPageTab('gateway');
+              void aegisBridge
+                .requestGovernedAction({
+                  targetExternalKey: key,
+                  actionType,
+                  transitionName: transition,
+                  rationale: `Promoted from Butterfly Simulation Tab (${key} → ${transition})`,
+                  actorType: 'HUMAN',
+                })
+                .then(() => {
+                  refresh();
+                  focusOrOpenPageTab('gateway');
+                });
             }}
             onCloneToNewTab={openButterflyTab}
           />
@@ -202,14 +217,18 @@ export function App() {
       case 'policies':
         return (
           <PolicyStudioPage
-            policies={simState.policies}
+            policies={policies}
             onPublishPolicy={(id) => {
-              localSimulator.publishPolicy(id);
-              refresh();
+              const targetPol = policies.find((p) => p.id === id);
+              void aegisBridge.publishPolicyVersion(id, targetPol?.currentVersion ?? 1).then(() => refresh());
             }}
             onCreateDraft={(input) => {
-              localSimulator.createPolicyDraft(input);
+              void aegisBridge.savePolicyDraft(input).then(() => refresh());
+            }}
+            onLinkConfluence={async (policyId, confluencePageId) => {
+              const res = await aegisBridge.linkConfluencePolicy(policyId, confluencePageId);
               refresh();
+              return { driftDetected: res.driftDetected, pageVersion: res.pageVersion };
             }}
           />
         );
@@ -217,11 +236,10 @@ export function App() {
       case 'gateway':
         return (
           <ActionGatewayPage
-            nodes={simState.nodes}
-            requests={simState.actionRequests}
+            nodes={nodes}
+            requests={actionRequests}
             onRequestAction={(input) => {
-              localSimulator.requestGovernedAction(input);
-              refresh();
+              void aegisBridge.requestGovernedAction(input).then(() => refresh());
             }}
             onExecuteAction={(reqId, actorType, agentId) => {
               const res = localSimulator.executeApprovedAction(reqId, actorType, agentId);
@@ -236,7 +254,7 @@ export function App() {
         return (
           <ApprovalCenterPage
             bootstrap={bootstrap}
-            requests={simState.actionRequests}
+            requests={actionRequests}
             onDecideApproval={(id, decision, rationale) => {
               const res = localSimulator.decideApproval(id, decision, rationale);
               refresh();
@@ -248,11 +266,10 @@ export function App() {
       case 'agents':
         return (
           <AgentsPage
-            agents={simState.agents}
-            requests={simState.actionRequests}
+            agents={agents}
+            requests={actionRequests}
             onToggleAgent={(agentId) => {
-              localSimulator.toggleAgentStatus(agentId);
-              refresh();
+              void aegisBridge.toggleAgentStatus(agentId).then(() => refresh());
             }}
             onRunHarnessTool={(toolKey, agentId) => {
               let result: { verdict: string; output: unknown };
@@ -279,7 +296,7 @@ export function App() {
                   },
                 };
               } else if (toolKey === 'aegis-execute-approved-action') {
-                const latest = simState.actionRequests.find((r) => r.targetExternalKey === 'REL-101');
+                const latest = actionRequests.find((r) => r.targetExternalKey === 'REL-101');
                 if (!latest) {
                   result = {
                     verdict: 'BLOCK',
@@ -322,22 +339,30 @@ export function App() {
       case 'ledger':
         return (
           <EvidenceLedgerPage
-            entries={simState.ledger}
+            entries={ledger}
             onVerifyChain={() => localSimulator.verifyLedgerChain()}
           />
         );
 
       case 'integrations':
-        return <IntegrationsPage coverage={simState.coverage} />;
+        return <IntegrationsPage coverage={coverage} />;
 
       case 'settings':
         return (
           <SettingsPage
             bootstrap={bootstrap}
-            roleAssignments={simState.roleAssignments}
-            ledgerCount={simState.ledger.length}
+            roleAssignments={roleAssignments}
+            ledgerCount={ledger.length}
             onResetDemo={() => {
-              localSimulator.resetDemo();
+              void aegisBridge.seedDemoOrganization(true).then(() => refresh());
+            }}
+            onSyncProjects={async (projectKeys) => {
+              const res = await aegisBridge.syncJiraProjects(projectKeys, false);
+              refresh();
+              return res;
+            }}
+            onUpsertRole={async (input) => {
+              await aegisBridge.upsertRoleAssignment(input);
               refresh();
             }}
           />
@@ -424,19 +449,20 @@ export function App() {
               <IssuePanelView
                 issueKey={issueNode.externalKey}
                 node={issueNode}
-                nodes={simState.nodes}
-                activeRequests={simState.actionRequests}
-                openFindings={simState.findings}
+                nodes={nodes}
+                activeRequests={actionRequests}
+                openFindings={findings}
                 onSimulate={(key, transition) => localSimulator.runButterflySimulation(key, 'JIRA_TRANSITION_ISSUE', transition)}
                 onRequestTransition={(key, transition, rationale) => {
-                  localSimulator.requestGovernedAction({
-                    targetExternalKey: key,
-                    actionType: 'JIRA_TRANSITION_ISSUE',
-                    transitionName: transition,
-                    rationale,
-                    actorType: 'HUMAN',
-                  });
-                  refresh();
+                  void aegisBridge
+                    .requestGovernedAction({
+                      targetExternalKey: key,
+                      actionType: 'JIRA_TRANSITION_ISSUE',
+                      transitionName: transition,
+                      rationale,
+                      actorType: 'HUMAN',
+                    })
+                    .then(() => refresh());
                 }}
                 onSimulateDependencyFlip={(key, statusName, cat) => {
                   localSimulator.simulateJiraStatusChange(key, statusName, cat);

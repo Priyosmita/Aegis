@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { CheckCircle2, Code2, FileText, Plus } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Code2, FileText, Link2, Plus } from 'lucide-react';
 import { AttestedSealIcon } from '@/components/Icons';
 import type { Policy } from '@shared/types';
 import {
@@ -16,6 +16,7 @@ export function PolicyStudioPage({
   policies,
   onPublishPolicy,
   onCreateDraft,
+  onLinkConfluence,
 }: {
   policies: Policy[];
   onPublishPolicy: (policyId: string) => void;
@@ -31,9 +32,15 @@ export function PolicyStudioPage({
     linkedProjectKey: string;
     requireSoD: boolean;
   }) => void;
+  onLinkConfluence?: (
+    policyId: string,
+    confluencePageId: string
+  ) => Promise<{ driftDetected: boolean; pageVersion: number }> | { driftDetected: boolean; pageVersion: number };
 }) {
   const [selected, setSelected] = useState<Policy | null>(null);
   const [showBuilder, setShowBuilder] = useState(false);
+  const [confluenceInput, setConfluenceInput] = useState('');
+  const [linkStatus, setLinkStatus] = useState<{ driftDetected: boolean; message: string } | null>(null);
 
   const [slug, setSlug] = useState('POL-CUSTOM-001');
   const [name, setName] = useState('Payment Infrastructure Freeze Gate');
@@ -176,8 +183,21 @@ export function PolicyStudioPage({
                   </td>
                   <td className="py-3 pr-3 text-[11px]" style={{ color: 'var(--text-secondary)' }}>
                     {p.confluencePageTitle ? (
-                      <span className="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5" style={{ backgroundColor: 'var(--bg-inset)' }}>
-                        <FileText className="h-3 w-3" /> v{p.confluencePageVersion}
+                      <span className="inline-flex items-center gap-1.5">
+                        <span className="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5" style={{ backgroundColor: 'var(--bg-inset)' }}>
+                          <FileText className="h-3 w-3" /> v{p.confluencePageVersion}
+                        </span>
+                        {p.confluenceLiveVersion !== undefined &&
+                          p.confluencePageVersion !== undefined &&
+                          p.confluenceLiveVersion > p.confluencePageVersion && (
+                            <span
+                              className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold"
+                              style={{ backgroundColor: 'var(--sem-review-bg)', color: 'var(--sem-review-fg)' }}
+                            >
+                              <AlertTriangle className="h-2.5 w-2.5" />
+                              Drift v{p.confluenceLiveVersion}
+                            </span>
+                          )}
                       </span>
                     ) : (
                       <span style={{ color: 'var(--text-muted)' }}>Standalone</span>
@@ -208,51 +228,128 @@ export function PolicyStudioPage({
         open={Boolean(selected)}
         title={selected ? `${selected.slug} (v${selected.currentVersion})` : ''}
         subtitle={selected ? `Origin: ${selected.origin} · Enforcement: ${selected.enforcement}` : undefined}
-        onClose={() => setSelected(null)}
+        onClose={() => {
+          setSelected(null);
+          setLinkStatus(null);
+        }}
       >
-        {selected && (
-          <div className="space-y-4">
-            <div className="flex items-center justify-between">
-              <StatusPill status={selected.lifecycleStatus} />
-              <FingerprintChip label="Policy Hash" hash={selected.policyHash} />
-            </div>
-            <p className="text-[12.5px]" style={{ color: 'var(--text-secondary)' }}>
-              {selected.description}
-            </p>
-            {selected.origin === 'ROVO_EXTRACTED' && selected.lifecycleStatus === 'DRAFT' && (
-              <div
-                className="rounded-2xl p-3.5 text-[11.5px]"
-                style={{ backgroundColor: 'var(--sem-review-bg)', border: '1px solid var(--sem-review-border)', color: 'var(--sem-review-fg)' }}
-              >
-                <strong>Untrusted Rovo Draft:</strong> Extracted from Confluence policy prose. Review the compiled JSON AST below before publishing.
+        {selected && (() => {
+          const activePolicy = policies.find((p) => p.id === selected.id) ?? selected;
+          const hasDrift =
+            activePolicy.confluenceLiveVersion !== undefined &&
+            activePolicy.confluencePageVersion !== undefined &&
+            activePolicy.confluenceLiveVersion > activePolicy.confluencePageVersion;
+          return (
+            <div className="space-y-4">
+              <div className="flex items-center justify-between">
+                <StatusPill status={activePolicy.lifecycleStatus} />
+                <FingerprintChip label="Policy Hash" hash={activePolicy.policyHash} />
               </div>
-            )}
-            <div>
-              <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
-                Deterministic Policy AST (Zod-Validated JSON)
+              <p className="text-[12.5px]" style={{ color: 'var(--text-secondary)' }}>
+                {activePolicy.description}
+              </p>
+              {hasDrift && (
+                <div
+                  className="flex items-start gap-2 rounded-2xl p-3.5 text-[11.5px]"
+                  style={{ backgroundColor: 'var(--sem-review-bg)', border: '1px solid var(--sem-review-border)', color: 'var(--sem-review-fg)' }}
+                >
+                  <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
+                  <div>
+                    <strong>Confluence Policy Drift Detected:</strong> Linked page{' '}
+                    <code className="font-mono-tabular">{activePolicy.confluencePageId}</code> is pinned to v
+                    {activePolicy.confluencePageVersion}, while live Confluence is at v{activePolicy.confluenceLiveVersion}.
+                    Review the policy prose and re-publish a new AST version.
+                  </div>
+                </div>
+              )}
+              {activePolicy.origin === 'ROVO_EXTRACTED' && activePolicy.lifecycleStatus === 'DRAFT' && (
+                <div
+                  className="rounded-2xl p-3.5 text-[11.5px]"
+                  style={{ backgroundColor: 'var(--sem-review-bg)', border: '1px solid var(--sem-review-border)', color: 'var(--sem-review-fg)' }}
+                >
+                  <strong>Untrusted Rovo Draft:</strong> Extracted from Confluence policy prose. Review the compiled JSON AST below before publishing.
+                </div>
+              )}
+              {onLinkConfluence && (
+                <div
+                  className="rounded-2xl p-3.5 space-y-2.5"
+                  style={{ backgroundColor: 'var(--bg-inset)', border: '1px solid var(--border-subtle)' }}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
+                      Confluence Policy Linker
+                    </span>
+                    {activePolicy.confluencePageId && (
+                      <span className="text-[10.5px] font-mono-tabular" style={{ color: 'var(--text-secondary)' }}>
+                        Linked: {activePolicy.confluencePageId} (v{activePolicy.confluencePageVersion})
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <PillInput
+                      value={confluenceInput}
+                      onChange={(e) => setConfluenceInput(e.target.value)}
+                      placeholder={activePolicy.confluencePageId ?? 'Page ID (e.g. conf-gov-401 or drift-demo)'}
+                      className="flex-1 min-w-[180px] font-mono-tabular text-[12px]"
+                    />
+                    <PrimaryButton
+                      variant="secondary"
+                      size="sm"
+                      disabled={!confluenceInput.trim()}
+                      onClick={async () => {
+                        const pageId = confluenceInput.trim();
+                        if (!pageId) return;
+                        const res = await onLinkConfluence(activePolicy.id, pageId);
+                        setLinkStatus({
+                          driftDetected: res.driftDetected,
+                          message: res.driftDetected
+                            ? `Linked ${pageId} (v${res.pageVersion}) — live Confluence drift detected!`
+                            : `Linked ${pageId} (v${res.pageVersion}) — in sync.`,
+                        });
+                        setConfluenceInput('');
+                      }}
+                    >
+                      <Link2 className="h-3.5 w-3.5" />
+                      Link Page
+                    </PrimaryButton>
+                  </div>
+                  {linkStatus && (
+                    <div
+                      className="text-[11px]"
+                      style={{ color: linkStatus.driftDetected ? 'var(--sem-review-fg)' : 'var(--sem-allow-fg)' }}
+                    >
+                      {linkStatus.message}
+                    </div>
+                  )}
+                </div>
+              )}
+              <div>
+                <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
+                  Deterministic Policy AST (Zod-Validated JSON)
+                </div>
+                <pre
+                  className="overflow-x-auto rounded-2xl p-3.5 text-[11px] font-mono-tabular"
+                  style={{ backgroundColor: 'var(--bg-inset)', border: '1px solid var(--border-subtle)', color: 'var(--text-primary)' }}
+                >
+                  {JSON.stringify(activePolicy.ast, null, 2)}
+                </pre>
               </div>
-              <pre
-                className="overflow-x-auto rounded-2xl p-3.5 text-[11px] font-mono-tabular"
-                style={{ backgroundColor: 'var(--bg-inset)', border: '1px solid var(--border-subtle)', color: 'var(--text-primary)' }}
-              >
-                {JSON.stringify(selected.ast, null, 2)}
-              </pre>
+              {activePolicy.lifecycleStatus === 'DRAFT' && (
+                <PrimaryButton
+                  variant="primary"
+                  className="w-full"
+                  onClick={() => {
+                    onPublishPolicy(activePolicy.id);
+                    setSelected(null);
+                  }}
+                >
+                  <CheckCircle2 className="h-4 w-4" />
+                  Approve & Publish Policy Version
+                </PrimaryButton>
+              )}
             </div>
-            {selected.lifecycleStatus === 'DRAFT' && (
-              <PrimaryButton
-                variant="primary"
-                className="w-full"
-                onClick={() => {
-                  onPublishPolicy(selected.id);
-                  setSelected(null);
-                }}
-              >
-                <CheckCircle2 className="h-4 w-4" />
-                Approve & Publish Policy Version
-              </PrimaryButton>
-            )}
-          </div>
-        )}
+          );
+        })()}
       </SideDrawer>
     </div>
   );
