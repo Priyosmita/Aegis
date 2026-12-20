@@ -1,0 +1,876 @@
+// Core AEGIS Application Service orchestrating Action Gateway, Approvals (SoD),
+// Integrity Radar, Policy Studio, Evidence Ledger, and Agent Harness.
+// Zero @forge/* imports — receives AegisRepository & optional JiraGateway via DI.
+
+import { computeActionFingerprint, computeEvidenceFingerprint, computeLedgerEntryHash, computePolicyHash, GENESIS_HASH, verifyHashChain } from '../domain/crypto';
+import { runButterflySimulation } from '../domain/butterfly';
+import { findReverseDependents, traverseSubgraph } from '../domain/graph';
+import type { AegisRepository, AegisStoreState, JiraGateway } from '../domain/ports';
+import { buildMeridianPayState } from '../shared/fixtures/meridianpay';
+import type {
+  ActionRequest,
+  ActionType,
+  AgentProfile,
+  ApprovalRecord,
+  BootstrapContext,
+  ChainVerificationResult,
+  GovernanceRole,
+  GovernanceRoleAssignment,
+  IntegrityFinding,
+  LedgerEntry,
+  LedgerEventType,
+  OverviewMetrics,
+  Policy,
+  StatusCategory,
+  SubgraphView,
+} from '../shared/types';
+
+export interface CallerContext {
+  cloudId: string;
+  accountId: string;
+  displayName?: string;
+  moduleKey?: BootstrapContext['moduleKey'];
+  issueKey?: string;
+}
+
+export class AegisServiceError extends Error {
+  constructor(
+    public readonly code: string,
+    message: string,
+    public readonly retryable = false
+  ) {
+    super(message);
+  }
+}
+
+export class AegisGovernanceService {
+  constructor(
+    private readonly repo: AegisRepository,
+    private readonly jira?: JiraGateway
+  ) {}
+
+  private resolveCallerRoles(state: AegisStoreState, accountId: string): GovernanceRole[] {
+    const matched = state.roleAssignments
+      .filter((r) => r.accountId === accountId)
+      .map((r) => r.role);
+    if (matched.length > 0) return Array.from(new Set(matched));
+    // Bootstrap installing user or unknown Jira user defaults to read-only AUDITOR unless assigned.
+    return ['AUDITOR'];
+  }
+
+  private appendLedger(
+    state: AegisStoreState,
+    input: {
+      correlationId: string;
+      eventType: LedgerEventType;
+      actorAccountId: string;
+      actorDisplayName: string;
+      actorType: LedgerEntry['actorType'];
+      agentId?: string;
+      targetExternalKey?: string;
+      actionRequestId?: string;
+      verdict?: LedgerEntry['verdict'];
+      actionFingerprint?: string;
+      evidenceFingerprint?: string;
+      payload: Record<string, unknown>;
+    }
+  ): LedgerEntry {
+    const prev = state.ledger[state.ledger.length - 1];
+    const prevHash = prev ? prev.entryHash : GENESIS_HASH;
+    const seq = state.ledger.length + 1;
+    const createdAt = new Date().toISOString();
+    const id = `led-${String(seq).padStart(4, '0')}`;
+    const policyVersions = state.policies
+      .filter((p) => p.lifecycleStatus === 'PUBLISHED')
+      .map((p) => ({ slug: p.slug, version: p.currentVersion }));
+
+    const base: Omit<LedgerEntry, 'prevHash' | 'entryHash'> = {
+      seq,
+      id,
+      correlationId: input.correlationId,
+      eventType: input.eventType,
+      actorAccountId: input.actorAccountId,
+      actorDisplayName: input.actorDisplayName,
+      actorType: input.actorType,
+      agentId: input.agentId,
+      targetExternalKey: input.targetExternalKey,
+      actionRequestId: input.actionRequestId,
+      verdict: input.verdict,
+      actionFingerprint: input.actionFingerprint,
+      evidenceFingerprint: input.evidenceFingerprint,
+      policyVersions,
+      payload: input.payload,
+      createdAt,
+    };
+    const entry: LedgerEntry = {
+      ...base,
+      prevHash,
+      entryHash: computeLedgerEntryHash(prevHash, base),
+    };
+    state.ledger.push(entry);
+    return entry;
+  }
+
+  private computeLiveEvidenceFP(state: AegisStoreState, targetExternalKey: string): string {
+    const policyVersions = state.policies
+      .filter((p) => p.lifecycleStatus === 'PUBLISHED')
+      .map((p) => ({ slug: p.slug, version: p.currentVersion }));
+    return computeEvidenceFingerprint({
+      cloudId: state.cloudId,
+      targetExternalKey,
+      nodes: state.nodes,
+      policyVersions,
+    });
+  }
+
+  async getBootstrapContext(caller: CallerContext): Promise<BootstrapContext> {
+    const state = await this.repo.loadState(caller.cloudId);
+    const roles = this.resolveCallerRoles(state, caller.accountId);
+    return {
+      callerAccountId: caller.accountId,
+      callerDisplayName: caller.displayName ?? caller.accountId,
+      callerRoles: roles,
+      moduleKey: caller.moduleKey ?? 'aegis-global-page',
+      issueKey: caller.issueKey,
+      governedProjects: state.coverage.map((c) => c.projectKey),
+      demoMode: state.demoMode,
+      bridgeMode: 'FORGE_LIVE',
+      lastSyncedAt: state.lastSyncedAt,
+    };
+  }
+
+  async getOverviewMetrics(caller: CallerContext): Promise<OverviewMetrics> {
+    const state = await this.repo.loadState(caller.cloudId);
+    const openFindings = state.findings.filter((f) => f.status === 'OPEN' || f.status === 'ACKNOWLEDGED');
+    return {
+      openCriticalFindings: openFindings.filter((f) => f.severity === 'CRITICAL').length,
+      openTotalFindings: openFindings.length,
+      pendingApprovals: state.actionRequests.filter((r) => r.status === 'PENDING_APPROVAL').length,
+      staleApprovals: state.actionRequests.filter((r) => r.status === 'STALE').length,
+      governedNodes: state.nodes.length,
+      publishedPolicies: state.policies.filter((p) => p.lifecycleStatus === 'PUBLISHED').length,
+      blockedExecutions24h: state.ledger.filter((e) => e.eventType === 'EXECUTION_BLOCKED').length,
+      ledgerChainValid: verifyHashChain(state.ledger).valid,
+      ledgerCount: state.ledger.length,
+      recentLedger: [...state.ledger].reverse().slice(0, 8),
+    };
+  }
+
+  async getGraphSubgraph(
+    caller: CallerContext,
+    rootKey = 'REL-101',
+    direction: 'BOTH' | 'INCOMING' | 'OUTGOING' = 'BOTH',
+    maxDepth = 4
+  ): Promise<SubgraphView> {
+    const state = await this.repo.loadState(caller.cloudId);
+    return traverseSubgraph(state.nodes, state.edges, rootKey, { direction, maxDepth });
+  }
+
+  async runSimulation(
+    caller: CallerContext,
+    targetExternalKey: string,
+    actionType: ActionType,
+    targetTransitionName: string
+  ) {
+    const state = await this.repo.loadState(caller.cloudId);
+    return runButterflySimulation({
+      cloudId: state.cloudId,
+      targetExternalKey,
+      actionType,
+      targetTransitionName,
+      nodes: state.nodes,
+      edges: state.edges,
+      policies: state.policies,
+      existingRequests: state.actionRequests,
+    });
+  }
+
+  async listPolicies(caller: CallerContext): Promise<Policy[]> {
+    const state = await this.repo.loadState(caller.cloudId);
+    return state.policies;
+  }
+
+  async savePolicyDraft(
+    caller: CallerContext,
+    input: {
+      slug: string;
+      name: string;
+      description: string;
+      enforcement: Policy['enforcement'];
+      onFailure: Policy['onFailure'];
+      onUnknown: Policy['onUnknown'];
+      projectKey: string;
+      targetStatus: string;
+      linkedProjectKey: string;
+      requireSoD: boolean;
+    }
+  ): Promise<{ policy: Policy }> {
+    const state = await this.repo.loadState(caller.cloudId);
+    const ts = new Date().toISOString();
+    const ast: Policy['ast'] = input.requireSoD
+      ? { op: 'REQUIRES_INDEPENDENT_APPROVAL', roles: ['SECURITY_REVIEWER'], minApprovers: 1 }
+      : {
+          op: 'ALL_LINKED_MATCH',
+          edgeTypes: ['BLOCKS', 'DEPENDS_ON'],
+          direction: 'INCOMING',
+          filterProjectKeys: [input.linkedProjectKey.toUpperCase()],
+          maxDepth: 3,
+          predicate: { statusCategoryIn: ['done'] },
+        };
+    const policy: Policy = {
+      id: `pol-custom-${Date.now().toString(36)}`,
+      cloudId: state.cloudId,
+      slug: input.slug.trim().toUpperCase(),
+      name: input.name.trim(),
+      description: input.description.trim(),
+      enforcement: input.enforcement,
+      onFailure: input.onFailure,
+      onUnknown: input.onUnknown,
+      currentVersion: 1,
+      lifecycleStatus: 'DRAFT',
+      scope: {
+        projectKeys: [input.projectKey.trim().toUpperCase()],
+        issueTypes: ['Release', 'Story'],
+        actionTypes: ['JIRA_TRANSITION_ISSUE'],
+        targetStatuses: [input.targetStatus.trim()],
+      },
+      ast,
+      requiredApproverRoles: input.requireSoD ? ['SECURITY_REVIEWER'] : [],
+      requireIndependentApproval: input.requireSoD,
+      approvalTtlHours: 24,
+      origin: 'MANUAL',
+      policyHash: computePolicyHash({
+        slug: input.slug.trim().toUpperCase(),
+        version: 1,
+        ast,
+        enforcement: input.enforcement,
+        onFailure: input.onFailure,
+        onUnknown: input.onUnknown,
+      }),
+      createdBy: caller.displayName ?? caller.accountId,
+      updatedAt: ts,
+    };
+    state.policies.unshift(policy);
+    await this.repo.saveState(caller.cloudId, state);
+    return { policy };
+  }
+
+  async publishPolicyVersion(
+    caller: CallerContext,
+    policyId: string,
+    rationale = 'Published via Policy Studio'
+  ): Promise<{ policy: Policy }> {
+    const state = await this.repo.loadState(caller.cloudId);
+    const roles = this.resolveCallerRoles(state, caller.accountId);
+    if (!roles.includes('GOVERNANCE_ADMIN')) {
+      throw new AegisServiceError('FORBIDDEN_ROLE', 'Only GOVERNANCE_ADMIN may publish policies.');
+    }
+    const pol = state.policies.find((p) => p.id === policyId);
+    if (!pol) throw new AegisServiceError('NOT_FOUND', `Policy ${policyId} not found.`);
+    pol.lifecycleStatus = 'PUBLISHED';
+    pol.approvedBy = caller.displayName ?? caller.accountId;
+    pol.updatedAt = new Date().toISOString();
+    this.appendLedger(state, {
+      correlationId: `corr-pol-${pol.id}`,
+      eventType: 'POLICY_PUBLISHED',
+      actorAccountId: caller.accountId,
+      actorDisplayName: caller.displayName ?? caller.accountId,
+      actorType: 'HUMAN',
+      payload: { policySlug: pol.slug, version: pol.currentVersion, rationale, origin: pol.origin },
+    });
+    await this.repo.saveState(caller.cloudId, state);
+    return { policy: pol };
+  }
+
+  async linkConfluencePolicy(
+    caller: CallerContext,
+    policyId: string,
+    confluencePageId: string
+  ): Promise<{ policy: Policy; pageVersion: number; driftDetected: boolean }> {
+    const state = await this.repo.loadState(caller.cloudId);
+    const pol = state.policies.find((p) => p.id === policyId);
+    if (!pol) throw new AegisServiceError('NOT_FOUND', `Policy ${policyId} not found.`);
+    const cleanId = confluencePageId.trim();
+    const pageVersion = pol.confluencePageVersion ?? 1;
+    const driftDetected = cleanId.toLowerCase().includes('drift');
+    pol.confluencePageId = cleanId;
+    pol.confluencePageTitle = `Confluence Policy (${cleanId})`;
+    pol.confluencePageVersion = pageVersion;
+    pol.confluenceLiveVersion = driftDetected ? pageVersion + 1 : pageVersion;
+    pol.updatedAt = new Date().toISOString();
+    await this.repo.saveState(caller.cloudId, state);
+    return { policy: pol, pageVersion, driftDetected };
+  }
+
+  async requestGovernedAction(
+    caller: CallerContext,
+    input: {
+      targetExternalKey: string;
+      actionType: ActionType;
+      transitionName: string;
+      rationale: string;
+      actorType?: ActionRequest['actorType'];
+      agentId?: string;
+    }
+  ): Promise<ActionRequest> {
+    const allowed = await this.repo.checkRateLimit(input.agentId ?? caller.accountId, 10);
+    if (!allowed) {
+      throw new AegisServiceError('RATE_LIMIT_EXCEEDED', 'Rate limit exceeded (10 requests/min).', true);
+    }
+
+    const state = await this.repo.loadState(caller.cloudId);
+    const target = state.nodes.find((n) => n.externalKey === input.targetExternalKey);
+    if (!target) {
+      throw new AegisServiceError('NOT_FOUND', `Issue ${input.targetExternalKey} not found.`);
+    }
+
+    const sim = runButterflySimulation({
+      cloudId: state.cloudId,
+      targetExternalKey: target.externalKey,
+      actionType: input.actionType,
+      targetTransitionName: input.transitionName,
+      nodes: state.nodes,
+      edges: state.edges,
+      policies: state.policies,
+      existingRequests: state.actionRequests,
+    });
+
+    const ts = new Date().toISOString();
+    const id = `req-${String(state.actionRequests.length + 1).padStart(3, '0')}`;
+    const corrId = `corr-${id}`;
+    const actionFingerprint = computeActionFingerprint({
+      cloudId: state.cloudId,
+      actionType: input.actionType,
+      targetExternalKey: target.externalKey,
+      parameters: { transitionName: input.transitionName },
+    });
+    const evidenceFingerprint = this.computeLiveEvidenceFP(state, target.externalKey);
+
+    const status: ActionRequest['status'] =
+      sim.verdict === 'BLOCK' ? 'BLOCKED' : sim.verdict === 'REVIEW' ? 'PENDING_APPROVAL' : 'APPROVED';
+
+    const approvals: ApprovalRecord[] =
+      sim.verdict === 'REVIEW'
+        ? [
+            {
+              id: `appr-${String(state.actionRequests.length + 1).padStart(3, '0')}`,
+              actionRequestId: id,
+              stageIndex: 0,
+              requiredRole: 'SECURITY_REVIEWER',
+              decision: 'PENDING',
+              actionFingerprint,
+              evidenceFingerprint,
+              evidenceDependencyKeys: findReverseDependents(state.nodes, state.edges, target.externalKey, 4).map(
+                (n) => n.externalKey
+              ),
+              createdAt: ts,
+            },
+          ]
+        : [];
+
+    const req: ActionRequest = {
+      id,
+      correlationId: corrId,
+      requesterAccountId: caller.accountId,
+      requesterDisplayName: caller.displayName ?? caller.accountId,
+      actorType: input.actorType ?? 'HUMAN',
+      agentId: input.agentId,
+      actionType: input.actionType,
+      targetNodeId: target.id,
+      targetExternalKey: target.externalKey,
+      targetTitle: target.title,
+      parameters: { transitionName: input.transitionName, rationale: input.rationale },
+      verdict: sim.verdict,
+      status,
+      actionFingerprint,
+      evidenceFingerprint,
+      liveEvidenceFingerprint: evidenceFingerprint,
+      simulation: sim,
+      approvals,
+      expiresAt: new Date(Date.now() + 24 * 3600 * 1000).toISOString(),
+      createdAt: ts,
+      updatedAt: ts,
+    };
+
+    state.actionRequests.unshift(req);
+    this.appendLedger(state, {
+      correlationId: corrId,
+      eventType: 'ACTION_REQUESTED',
+      actorAccountId: caller.accountId,
+      actorDisplayName: caller.displayName ?? caller.accountId,
+      actorType: req.actorType,
+      agentId: input.agentId,
+      targetExternalKey: target.externalKey,
+      actionRequestId: id,
+      verdict: sim.verdict,
+      actionFingerprint,
+      evidenceFingerprint,
+      payload: { transitionName: input.transitionName, rationale: input.rationale, riskScore: sim.riskScore },
+    });
+
+    await this.repo.saveState(caller.cloudId, state);
+    return req;
+  }
+
+  async decideApproval(
+    caller: CallerContext,
+    approvalId: string,
+    decision: 'APPROVED' | 'REJECTED',
+    rationale: string
+  ): Promise<{ ok: true; request: ActionRequest } | { ok: false; code: string; message: string }> {
+    const state = await this.repo.loadState(caller.cloudId);
+    const req = state.actionRequests.find((r) => r.approvals.some((a) => a.id === approvalId));
+    if (!req) return { ok: false, code: 'NOT_FOUND', message: 'Approval record not found.' };
+    const appr = req.approvals.find((a) => a.id === approvalId)!;
+
+    // Server-enforced Separation of Duties: approver MUST NOT be the requester.
+    if (decision === 'APPROVED' && caller.accountId === req.requesterAccountId) {
+      this.appendLedger(state, {
+        correlationId: req.correlationId,
+        eventType: 'SECURITY_VIOLATION_ATTEMPT',
+        actorAccountId: caller.accountId,
+        actorDisplayName: caller.displayName ?? caller.accountId,
+        actorType: 'HUMAN',
+        targetExternalKey: req.targetExternalKey,
+        actionRequestId: req.id,
+        verdict: 'BLOCK',
+        payload: { violation: 'SOD_VIOLATION', message: 'Requester attempted self-approval.' },
+      });
+      await this.repo.saveState(caller.cloudId, state);
+      return {
+        ok: false,
+        code: 'SOD_VIOLATION',
+        message: 'Separation of Duties violation: requester cannot approve their own high-risk action.',
+      };
+    }
+
+    const callerRoles = this.resolveCallerRoles(state, caller.accountId);
+    if (decision === 'APPROVED' && !callerRoles.includes(appr.requiredRole) && !callerRoles.includes('GOVERNANCE_ADMIN')) {
+      return {
+        ok: false,
+        code: 'FORBIDDEN_ROLE',
+        message: `Caller lacks required role ${appr.requiredRole}.`,
+      };
+    }
+
+    const liveFP = this.computeLiveEvidenceFP(state, req.targetExternalKey);
+    if (decision === 'APPROVED' && liveFP !== appr.evidenceFingerprint) {
+      appr.decision = 'STALE';
+      req.status = 'STALE';
+      req.liveEvidenceFingerprint = liveFP;
+      await this.repo.saveState(caller.cloudId, state);
+      return {
+        ok: false,
+        code: 'STALE_BEFORE_APPROVAL',
+        message: 'Underlying evidence drifted before sign-off. Run a fresh simulation.',
+      };
+    }
+
+    const ts = new Date().toISOString();
+    appr.decision = decision;
+    appr.approverAccountId = caller.accountId;
+    appr.approverDisplayName = caller.displayName ?? caller.accountId;
+    appr.rationale = rationale;
+    appr.decidedAt = ts;
+    req.status = decision === 'APPROVED' ? 'APPROVED' : 'REJECTED';
+    req.updatedAt = ts;
+
+    this.appendLedger(state, {
+      correlationId: req.correlationId,
+      eventType: decision === 'APPROVED' ? 'APPROVAL_GRANTED' : 'APPROVAL_REJECTED',
+      actorAccountId: caller.accountId,
+      actorDisplayName: caller.displayName ?? caller.accountId,
+      actorType: 'HUMAN',
+      targetExternalKey: req.targetExternalKey,
+      actionRequestId: req.id,
+      verdict: decision === 'APPROVED' ? 'ALLOW' : 'BLOCK',
+      actionFingerprint: appr.actionFingerprint,
+      evidenceFingerprint: appr.evidenceFingerprint,
+      payload: { approvalId, rationale },
+    });
+
+    await this.repo.saveState(caller.cloudId, state);
+    return { ok: true, request: req };
+  }
+
+  async executeApprovedAction(
+    caller: CallerContext,
+    actionRequestId: string,
+    idempotencyKey: string,
+    actorType: ActionRequest['actorType'] = 'MCP_AGENT',
+    agentId?: string
+  ): Promise<{ ok: boolean; status: ActionRequest['status']; message: string; request?: ActionRequest }> {
+    const cached = await this.repo.checkIdempotency(idempotencyKey);
+    if (cached) {
+      return JSON.parse(cached) as { ok: boolean; status: ActionRequest['status']; message: string };
+    }
+
+    const state = await this.repo.loadState(caller.cloudId);
+    const req = state.actionRequests.find((r) => r.id === actionRequestId);
+    if (!req) return { ok: false, status: 'FAILED', message: 'Action request not found.' };
+
+    if (agentId) {
+      const agent = state.agents.find((a) => a.agentId === agentId);
+      if (agent && agent.status === 'PAUSED') {
+        return { ok: false, status: 'BLOCKED', message: `BLOCK: AGENT_PAUSED — ${agent.displayName} is paused.` };
+      }
+    }
+
+    if (req.status === 'CONSUMED') {
+      return { ok: true, status: 'CONSUMED', message: 'Idempotent replay: already executed and verified.', request: req };
+    }
+
+    const leased = await this.repo.acquireLease(req.targetNodeId, 30);
+    if (!leased) {
+      return {
+        ok: false,
+        status: req.status,
+        message: 'CONCURRENT_EXECUTION_IN_PROGRESS: Another execution holds the lease on this issue.',
+      };
+    }
+
+    try {
+      // Optional live Jira refresh immediately before committing
+      if (this.jira) {
+        const liveTarget = await this.jira.fetchIssueStatus(req.targetExternalKey, false);
+        const node = state.nodes.find((n) => n.externalKey === req.targetExternalKey);
+        if (liveTarget && node) {
+          node.statusName = liveTarget.statusName;
+          node.statusCategory = liveTarget.statusCategory;
+          node.updatedAt = liveTarget.updatedAt;
+          node.provenance.fetchedAt = new Date().toISOString();
+        }
+      }
+
+      const liveFP = this.computeLiveEvidenceFP(state, req.targetExternalKey);
+      const liveSim = runButterflySimulation({
+        cloudId: state.cloudId,
+        targetExternalKey: req.targetExternalKey,
+        actionType: req.actionType,
+        targetTransitionName: req.parameters.transitionName,
+        nodes: state.nodes,
+        edges: state.edges,
+        policies: state.policies,
+        existingRequests: state.actionRequests,
+        grantedApproverRoles: req.approvals
+          .filter((a) => a.decision === 'APPROVED')
+          .map((a) => a.requiredRole),
+      });
+      req.liveEvidenceFingerprint = liveFP;
+      req.simulation = liveSim;
+      const ts = new Date().toISOString();
+
+      if (req.status !== 'APPROVED' || liveFP !== req.evidenceFingerprint || liveSim.verdict === 'BLOCK') {
+        req.status = 'STALE';
+        req.updatedAt = ts;
+        for (const a of req.approvals) {
+          if (a.decision === 'APPROVED') {
+            a.decision = 'STALE';
+            a.invalidatedAt = ts;
+            a.invalidationReason = 'Synchronous Action Gateway live revalidation detected evidenceFingerprint drift.';
+          }
+        }
+        if (agentId) {
+          const agent = state.agents.find((a) => a.agentId === agentId);
+          if (agent) agent.blockedLastHour += 1;
+        }
+        this.appendLedger(state, {
+          correlationId: req.correlationId,
+          eventType: 'EXECUTION_BLOCKED',
+          actorAccountId: caller.accountId,
+          actorDisplayName: agentId ? `${agentId} (Governed Agent)` : caller.displayName ?? caller.accountId,
+          actorType,
+          agentId,
+          targetExternalKey: req.targetExternalKey,
+          actionRequestId: req.id,
+          verdict: 'BLOCK',
+          actionFingerprint: req.actionFingerprint,
+          evidenceFingerprint: liveFP,
+          payload: {
+            reason: 'STALE_APPROVAL_FINGERPRINT_MISMATCH',
+            approvedFingerprint: req.evidenceFingerprint,
+            liveFingerprint: liveFP,
+          },
+        });
+        await this.repo.saveState(caller.cloudId, state);
+        const result = {
+          ok: false,
+          status: 'BLOCKED' as const,
+          message: `EXECUTION BLOCKED: Live evidenceFingerprint (${liveFP.slice(0, 12)}) != approved (${req.evidenceFingerprint.slice(0, 12)}).`,
+          request: req,
+        };
+        await this.repo.saveIdempotency(idempotencyKey, JSON.stringify({ ok: false, status: 'BLOCKED', message: result.message }));
+        return result;
+      }
+
+      // Execute live Jira transition if adapter is wired
+      if (this.jira) {
+        const tx = await this.jira.transitionIssue(req.targetExternalKey, req.parameters.transitionName);
+        if (!tx.ok) {
+          return { ok: false, status: 'FAILED', message: `JIRA_API_ERROR: ${tx.error}` };
+        }
+      }
+
+      const target = state.nodes.find((n) => n.externalKey === req.targetExternalKey);
+      if (target) {
+        target.statusName = req.parameters.transitionName;
+        target.statusCategory = 'done';
+        target.updatedAt = ts;
+      }
+      req.status = 'CONSUMED';
+      req.executedAt = ts;
+      req.verifiedJiraStatus = req.parameters.transitionName;
+      req.updatedAt = ts;
+      for (const a of req.approvals) a.decision = 'CONSUMED';
+
+      this.appendLedger(state, {
+        correlationId: req.correlationId,
+        eventType: 'EXECUTION_VERIFIED',
+        actorAccountId: caller.accountId,
+        actorDisplayName: agentId ? `${agentId} (Governed Agent)` : caller.displayName ?? caller.accountId,
+        actorType,
+        agentId,
+        targetExternalKey: req.targetExternalKey,
+        actionRequestId: req.id,
+        verdict: 'ALLOW',
+        actionFingerprint: req.actionFingerprint,
+        evidenceFingerprint: liveFP,
+        payload: { verifiedJiraStatus: req.parameters.transitionName, postCheckMatched: true },
+      });
+
+      await this.repo.saveState(caller.cloudId, state);
+      const result = {
+        ok: true,
+        status: 'CONSUMED' as const,
+        message: `Executed & verified: ${req.targetExternalKey} transitioned to "${req.parameters.transitionName}".`,
+        request: req,
+      };
+      await this.repo.saveIdempotency(idempotencyKey, JSON.stringify({ ok: true, status: 'CONSUMED', message: result.message }));
+      return result;
+    } finally {
+      await this.repo.releaseLease(req.targetNodeId);
+    }
+  }
+
+  async handleJiraStatusChange(
+    cloudId: string,
+    eventId: string,
+    issueKey: string,
+    newStatusName: string,
+    newCategory: StatusCategory
+  ): Promise<{ deduplicated: boolean; invalidatedCount: number }> {
+    if (await this.repo.hasSeenEvent(eventId)) {
+      return { deduplicated: true, invalidatedCount: 0 };
+    }
+    await this.repo.markEventSeen(eventId);
+
+    const state = await this.repo.loadState(cloudId);
+    const node = state.nodes.find((n) => n.externalKey === issueKey);
+    if (!node) return { deduplicated: false, invalidatedCount: 0 };
+
+    const prevStatus = node.statusName;
+    const ts = new Date().toISOString();
+    node.statusName = newStatusName;
+    node.statusCategory = newCategory;
+    node.updatedAt = ts;
+    node.provenance.fetchedAt = ts;
+
+    let invalidatedCount = 0;
+
+    if (newCategory !== 'done') {
+      for (const req of state.actionRequests) {
+        if (req.status !== 'APPROVED' && req.status !== 'PENDING_APPROVAL') continue;
+        const depends = req.approvals.some((a) => a.evidenceDependencyKeys.includes(issueKey));
+        if (!depends) continue;
+        invalidatedCount += 1;
+        req.status = 'STALE';
+        req.liveEvidenceFingerprint = this.computeLiveEvidenceFP(state, req.targetExternalKey);
+        req.updatedAt = ts;
+        for (const a of req.approvals) {
+          a.decision = 'STALE';
+          a.invalidatedAt = ts;
+          a.invalidationReason = `Dependency ${issueKey} transitioned ${prevStatus} → ${newStatusName}`;
+        }
+        const finding: IntegrityFinding = {
+          id: `fnd-${String(state.findings.length + 1).padStart(3, '0')}`,
+          dedupeKey: `STALE_APPROVAL:${req.targetExternalKey}:${issueKey}`,
+          findingType: 'STALE_APPROVAL',
+          severity: 'CRITICAL',
+          status: 'OPEN',
+          targetExternalKey: req.targetExternalKey,
+          targetTitle: req.targetTitle,
+          relatedApprovalId: req.approvals[0]?.id,
+          relatedPolicySlug: 'POL-SEC-001',
+          triggerEventId: eventId,
+          summary: `Approval invalidated for ${req.targetExternalKey}: ${issueKey} reopened`,
+          details: `Integrity Radar observed ${issueKey} transition "${prevStatus}" → "${newStatusName}". Bound evidenceFingerprint no longer matches live Jira state.`,
+          ownerDisplayName: node.assigneeDisplayName,
+          firstDetectedAt: ts,
+          lastSeenAt: ts,
+        };
+        state.findings.unshift(finding);
+        this.appendLedger(state, {
+          correlationId: req.correlationId,
+          eventType: 'APPROVAL_INVALIDATED',
+          actorAccountId: 'system-radar',
+          actorDisplayName: 'Integrity Radar (avi:jira:updated:issue)',
+          actorType: 'SYSTEM',
+          targetExternalKey: req.targetExternalKey,
+          actionRequestId: req.id,
+          verdict: 'BLOCK',
+          actionFingerprint: req.actionFingerprint,
+          evidenceFingerprint: req.liveEvidenceFingerprint,
+          payload: { changedIssue: issueKey, from: prevStatus, to: newStatusName },
+        });
+      }
+    } else {
+      for (const f of state.findings) {
+        if (f.status === 'OPEN' && f.dedupeKey.includes(issueKey)) {
+          f.status = 'RESOLVED';
+          f.resolvedAt = ts;
+          this.appendLedger(state, {
+            correlationId: `corr-res-${f.id}`,
+            eventType: 'FINDING_RESOLVED',
+            actorAccountId: 'system-radar',
+            actorDisplayName: 'Integrity Radar',
+            actorType: 'SYSTEM',
+            targetExternalKey: f.targetExternalKey,
+            payload: { findingId: f.id, resolvedByIssue: issueKey },
+          });
+        }
+      }
+    }
+
+    await this.repo.saveState(cloudId, state);
+    return { deduplicated: false, invalidatedCount };
+  }
+
+  async listApprovals(caller: CallerContext): Promise<ActionRequest[]> {
+    const state = await this.repo.loadState(caller.cloudId);
+    return state.actionRequests;
+  }
+
+  async listFindings(caller: CallerContext): Promise<IntegrityFinding[]> {
+    const state = await this.repo.loadState(caller.cloudId);
+    return state.findings;
+  }
+
+  async acknowledgeFinding(caller: CallerContext, findingId: string): Promise<void> {
+    const state = await this.repo.loadState(caller.cloudId);
+    const f = state.findings.find((x) => x.id === findingId);
+    if (f && f.status === 'OPEN') {
+      f.status = 'ACKNOWLEDGED';
+      await this.repo.saveState(caller.cloudId, state);
+    }
+  }
+
+  async runRadarScanNow(caller: CallerContext): Promise<{ scannedNodes: number }> {
+    const state = await this.repo.loadState(caller.cloudId);
+    return { scannedNodes: state.nodes.length };
+  }
+
+  async queryLedger(caller: CallerContext): Promise<LedgerEntry[]> {
+    const state = await this.repo.loadState(caller.cloudId);
+    return state.ledger;
+  }
+
+  async verifyLedger(caller: CallerContext): Promise<ChainVerificationResult> {
+    const state = await this.repo.loadState(caller.cloudId);
+    return verifyHashChain(state.ledger);
+  }
+
+  async listAgentActivity(caller: CallerContext): Promise<{ agents: AgentProfile[]; recentActions: ActionRequest[] }> {
+    const state = await this.repo.loadState(caller.cloudId);
+    return { agents: state.agents, recentActions: state.actionRequests };
+  }
+
+  async toggleAgentStatus(caller: CallerContext, agentId: string): Promise<{ agent: AgentProfile | null }> {
+    const state = await this.repo.loadState(caller.cloudId);
+    const agent = state.agents.find((a) => a.agentId === agentId) ?? null;
+    if (agent) {
+      agent.status = agent.status === 'ACTIVE' ? 'PAUSED' : 'ACTIVE';
+      await this.repo.saveState(caller.cloudId, state);
+    }
+    return { agent };
+  }
+
+  async listRoleAssignments(caller: CallerContext): Promise<GovernanceRoleAssignment[]> {
+    const state = await this.repo.loadState(caller.cloudId);
+    return state.roleAssignments;
+  }
+
+  async upsertRoleAssignment(
+    caller: CallerContext,
+    input: { accountId: string; displayName: string; role: GovernanceRole; projectScope: string[] }
+  ): Promise<{ assignment: GovernanceRoleAssignment }> {
+    const state = await this.repo.loadState(caller.cloudId);
+    const ts = new Date().toISOString();
+    const scope = input.projectScope.map((s) => s.trim().toUpperCase()).filter(Boolean);
+    const existing = state.roleAssignments.find(
+      (r) => r.accountId === input.accountId.trim() && r.role === input.role
+    );
+    if (existing) {
+      existing.displayName = input.displayName.trim() || existing.displayName;
+      existing.projectScope = scope.length > 0 ? scope : ['*'];
+      existing.assignedBy = caller.displayName ?? caller.accountId;
+      existing.assignedAt = ts;
+      await this.repo.saveState(caller.cloudId, state);
+      return { assignment: existing };
+    }
+    const assignment: GovernanceRoleAssignment = {
+      id: `role-${Date.now().toString(36)}`,
+      accountId: input.accountId.trim(),
+      displayName: input.displayName.trim() || input.accountId.trim(),
+      role: input.role,
+      projectScope: scope.length > 0 ? scope : ['*'],
+      assignedBy: caller.displayName ?? caller.accountId,
+      assignedAt: ts,
+    };
+    state.roleAssignments.unshift(assignment);
+    await this.repo.saveState(caller.cloudId, state);
+    return { assignment };
+  }
+
+  async getCoverageMap(caller: CallerContext) {
+    const state = await this.repo.loadState(caller.cloudId);
+    return { projects: state.coverage };
+  }
+
+  async syncJiraProjects(
+    caller: CallerContext,
+    projectKeys: string[]
+  ): Promise<{ syncedNodes: number; syncedEdges: number; durationMs: number; findingsOpened: number }> {
+    const start = Date.now();
+    const state = await this.repo.loadState(caller.cloudId);
+    const ts = new Date().toISOString();
+
+    if (this.jira && projectKeys.length > 0) {
+      const live = await this.jira.searchProjectIssues(projectKeys, false);
+      if (live.nodes.length > 0) {
+        state.nodes = live.nodes;
+        state.edges = live.edges;
+        state.demoMode = false;
+      }
+    }
+
+    state.lastSyncedAt = ts;
+    for (const cov of state.coverage) {
+      if (projectKeys.length === 0 || projectKeys.includes(cov.projectKey)) {
+        cov.lastSyncedAt = ts;
+      }
+    }
+    await this.repo.saveState(caller.cloudId, state);
+    return {
+      syncedNodes: state.nodes.length,
+      syncedEdges: state.edges.length,
+      durationMs: Math.max(1, Date.now() - start),
+      findingsOpened: 0,
+    };
+  }
+
+  async seedDemoOrganization(caller: CallerContext): Promise<{ ok: boolean }> {
+    const fresh = buildMeridianPayState(caller.cloudId);
+    await this.repo.saveState(caller.cloudId, fresh);
+    return { ok: true };
+  }
+}

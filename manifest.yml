@@ -1,24 +1,49 @@
 modules:
+  jira:globalPage:
+    - key: aegis-global-page
+      resource: main
+      resolver:
+        function: resolver
+      title: AEGIS Governance
+      route: aegis
+      icon: https://developer.atlassian.com/platform/forge/images/issue-panel-icon.svg
   jira:issuePanel:
     - key: aegis-hello-world-panel
       resource: main
       resolver:
         function: resolver
       viewportSize: medium
-      title: aegis
+      title: AEGIS Governance
       icon: https://developer.atlassian.com/platform/forge/images/issue-panel-icon.svg
+  trigger:
+    - key: aegis-jira-issue-updated
+      function: jira-event-fn
+      events:
+        - avi:jira:updated:issue
+        - avi:jira:created:issue
+  scheduledTrigger:
+    - key: aegis-radar-reconcile
+      function: radar-schedule-fn
+      interval: hour
   function:
     - key: resolver
       handler: index.handler
+    - key: jira-event-fn
+      handler: index.onJiraEvent
+    - key: radar-schedule-fn
+      handler: index.onScheduledRadar
 resources:
   - key: main
-    path: static/hello-world/build
+    path: static/aegis-ui/dist
 permissions:
   scopes:
     - read:jira-work
+    - write:jira-work
+    - read:jira-user
+    - storage:app
 app:
   runtime:
     name: nodejs26.x
-    memoryMB: 256
+    memoryMB: 512
     architecture: arm64
   id: ari:cloud:ecosystem::app/8189a387-d72a-4b40-99ab-79e594cb5ac4
