@@ -14,6 +14,19 @@ function normalizeStatusCategory(key?: string): StatusCategory {
 export class ForgeJiraGateway implements JiraGateway {
   constructor(private readonly cloudId: string) {}
 
+  async listProjects(): Promise<Array<{ key: string; name: string }>> {
+    const res = await api.asUser().requestJira(route`/rest/api/3/project/search?maxResults=50`);
+    if (!res.ok) {
+      throw new Error(`JIRA_API_ERROR: project/search failed with status ${res.status}`);
+    }
+    const data = (await res.json()) as {
+      values?: Array<{ key?: string; name?: string }>;
+    };
+    return (data.values ?? [])
+      .filter((p): p is { key: string; name: string } => Boolean(p.key))
+      .map((p) => ({ key: p.key, name: p.name ?? p.key }));
+  }
+
   async fetchIssueStatus(issueKey: string, asSystem = false) {
     const client = asSystem ? api.asApp() : api.asUser();
     const res = await client.requestJira(route`/rest/api/3/issue/${issueKey}?fields=status,updated`);

@@ -42,6 +42,7 @@ permissions:
     - read:jira-work
     - write:jira-work
     - read:jira-user
+    - read:page:confluence
     - storage:app
 app:
   runtime:

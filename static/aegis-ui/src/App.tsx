@@ -107,7 +107,29 @@ export function App() {
     [openInNewTab]
   );
 
-  const issueNode = nodes.find((n) => n.externalKey === issueKey) ?? nodes[0];
+  const issueNode =
+    nodes.find((n) => n.externalKey === issueKey) ??
+    nodes[0] ?? {
+      id: `pending-${issueKey}`,
+      cloudId: '',
+      nodeType: 'WORK_ITEM' as const,
+      externalKey: issueKey,
+      title: 'Not yet synced from Jira — run Settings → Sync Jira Projects',
+      projectKey: issueKey.split('-')[0] ?? 'JIRA',
+      statusName: 'Unsynced',
+      statusCategory: 'new' as const,
+      issueType: 'Issue',
+      labels: [],
+      metadata: {},
+      provenance: {
+        source: 'JIRA_REST_V3' as const,
+        sourceId: issueKey,
+        fetchedAt: new Date().toISOString(),
+        status: 'MISSING' as const,
+        confidence: 0,
+      },
+      updatedAt: new Date().toISOString(),
+    };
 
   // Natively embedded inside a Jira issue iframe
   if (embeddedJiraIssuePanel) {

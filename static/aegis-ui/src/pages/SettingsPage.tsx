@@ -32,7 +32,7 @@ export function SettingsPage({
 }) {
   const [retentionDays, setRetentionDays] = useState(365);
   const [resetMessage, setResetMessage] = useState<string | null>(null);
-  const [syncKeys, setSyncKeys] = useState('REL, PAY, INFRA, SEC, QA');
+  const [syncKeys, setSyncKeys] = useState('');
   const [syncStatus, setSyncStatus] = useState<string | null>(null);
   const [syncing, setSyncing] = useState(false);
 
@@ -124,7 +124,7 @@ export function SettingsPage({
             <PillInput
               value={syncKeys}
               onChange={(e) => setSyncKeys(e.target.value)}
-              placeholder="REL, PAY, SEC"
+              placeholder="Leave blank to auto-discover all Jira projects (or e.g. ITO, PAY)"
               className="flex-1 min-w-[200px] font-mono-tabular"
             />
             <PrimaryButton variant="primary" size="sm" disabled={syncing} onClick={handleSync}>

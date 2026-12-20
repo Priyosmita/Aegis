@@ -50,6 +50,7 @@ export interface JiraTransitionResult {
 }
 
 export interface JiraGateway {
+  listProjects(): Promise<Array<{ key: string; name: string }>>;
   fetchIssueStatus(
     issueKey: string,
     asSystem?: boolean
@@ -59,4 +60,32 @@ export interface JiraGateway {
     asSystem?: boolean
   ): Promise<{ nodes: GraphNode[]; edges: GraphEdge[] }>;
   transitionIssue(issueKey: string, targetTransitionName: string): Promise<JiraTransitionResult>;
+}
+
+export interface ConfluencePageInfo {
+  id: string;
+  title: string;
+  version: number;
+  status?: string;
+}
+
+export interface ConfluenceGateway {
+  fetchPage(pageId: string): Promise<ConfluencePageInfo | null>;
+}
+
+export function buildEmptyAegisState(cloudId: string, nowIso = new Date().toISOString()): AegisStoreState {
+  return {
+    cloudId,
+    nodes: [],
+    edges: [],
+    policies: [],
+    actionRequests: [],
+    findings: [],
+    ledger: [],
+    agents: [],
+    roleAssignments: [],
+    coverage: [],
+    lastSyncedAt: nowIso,
+    demoMode: false,
+  };
 }

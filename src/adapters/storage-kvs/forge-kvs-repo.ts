@@ -3,18 +3,17 @@
 // without changing any domain or application service code.
 
 import { kvs } from '@forge/kvs';
-import type { AegisRepository, AegisStoreState } from '../../domain/ports';
-import { buildMeridianPayState } from '../../shared/fixtures/meridianpay';
+import { buildEmptyAegisState, type AegisRepository, type AegisStoreState } from '../../domain/ports';
 
 const stateKey = (cloudId: string) => `aegis:state:${cloudId}`;
 
 export class ForgeKvsRepository implements AegisRepository {
   async loadState(cloudId: string): Promise<AegisStoreState> {
     const saved = (await kvs.get(stateKey(cloudId))) as AegisStoreState | undefined;
-    if (saved) return saved;
-    const seeded = buildMeridianPayState(cloudId);
-    await kvs.set(stateKey(cloudId), seeded);
-    return seeded;
+    if (saved && !saved.demoMode) return saved;
+    const empty = buildEmptyAegisState(cloudId);
+    await kvs.set(stateKey(cloudId), empty);
+    return empty;
   }
 
   async saveState(cloudId: string, state: AegisStoreState): Promise<void> {

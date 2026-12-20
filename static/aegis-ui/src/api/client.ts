@@ -77,17 +77,13 @@ export async function invokeBridgeOrFallback<T>(
 ): Promise<T> {
   const bridge = await getBridge();
   if (bridge) {
-    try {
-      const res = (await bridge.invoke(resolverName, payload)) as ApiResponse<T>;
-      if (res && typeof res === 'object' && 'ok' in res) {
-        if (res.ok) return res.data;
-        throw new Error(`${res.error.code}: ${res.error.message}`);
-      }
-      return res as unknown as T;
-    } catch (err) {
-      console.warn(`[AEGIS Bridge] Resolver "${resolverName}" fallback:`, err);
-      return await fallbackFn();
+    // Inside Forge Cloud: NEVER silently fall back to fake simulator data.
+    const res = (await bridge.invoke(resolverName, payload)) as ApiResponse<T>;
+    if (res && typeof res === 'object' && 'ok' in res) {
+      if (res.ok) return res.data;
+      throw new Error(`${res.error.code}: ${res.error.message}`);
     }
+    return res as unknown as T;
   }
   return await fallbackFn();
 }

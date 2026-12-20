@@ -7,7 +7,7 @@ import { runButterflySimulation } from '../domain/butterfly';
 import { compareButterflyScenarios, type ScenarioSpec } from '../domain/butterfly/compare';
 import { findReverseDependents, traverseSubgraph } from '../domain/graph';
 import { detectPolicyConflicts, type PolicyConflict } from '../domain/policy/conflicts';
-import type { AegisRepository, AegisStoreState, JiraGateway } from '../domain/ports';
+import type { AegisRepository, AegisStoreState, ConfluenceGateway, JiraGateway } from '../domain/ports';
 import { buildMeridianPayState } from '../shared/fixtures/meridianpay';
 import type {
   ActionRequest,
@@ -48,7 +48,8 @@ export class AegisServiceError extends Error {
 export class AegisGovernanceService {
   constructor(
     private readonly repo: AegisRepository,
-    private readonly jira?: JiraGateway
+    private readonly jira?: JiraGateway,
+    private readonly confluence?: ConfluenceGateway
   ) {}
 
   private resolveCallerRoles(state: AegisStoreState, accountId: string): GovernanceRole[] {
@@ -56,7 +57,10 @@ export class AegisGovernanceService {
       .filter((r) => r.accountId === accountId)
       .map((r) => r.role);
     if (matched.length > 0) return Array.from(new Set(matched));
-    // Bootstrap installing user or unknown Jira user defaults to read-only AUDITOR unless assigned.
+    // First real Jira user accessing an empty site becomes initial GOVERNANCE_ADMIN.
+    if (state.roleAssignments.length === 0 && accountId !== 'anonymous') {
+      return ['GOVERNANCE_ADMIN', 'SECURITY_REVIEWER', 'AUDITOR'];
+    }
     return ['AUDITOR'];
   }
 
@@ -160,12 +164,18 @@ export class AegisGovernanceService {
 
   async getGraphSubgraph(
     caller: CallerContext,
-    rootKey = 'REL-101',
+    rootKey = '',
     direction: 'BOTH' | 'INCOMING' | 'OUTGOING' = 'BOTH',
     maxDepth = 4
   ): Promise<SubgraphView> {
     const state = await this.repo.loadState(caller.cloudId);
-    return traverseSubgraph(state.nodes, state.edges, rootKey, { direction, maxDepth });
+    if (state.nodes.length === 0) {
+      return { rootId: '', nodes: [], edges: [], cycles: [], truncated: false, redactedCount: 0, staleCount: 0 };
+    }
+    const resolvedRoot =
+      (rootKey && state.nodes.some((n) => n.externalKey === rootKey) ? rootKey : undefined) ??
+      state.nodes[0].externalKey;
+    return traverseSubgraph(state.nodes, state.edges, resolvedRoot, { direction, maxDepth });
   }
 
   async runSimulation(
@@ -293,15 +303,37 @@ export class AegisGovernanceService {
     const pol = state.policies.find((p) => p.id === policyId);
     if (!pol) throw new AegisServiceError('NOT_FOUND', `Policy ${policyId} not found.`);
     const cleanId = confluencePageId.trim();
+
+    if (this.confluence) {
+      const page = await this.confluence.fetchPage(cleanId);
+      if (!page) {
+        throw new AegisServiceError(
+          'CONFLUENCE_API_ERROR',
+          `Confluence page "${cleanId}" not found or inaccessible via REST v2.`
+        );
+      }
+      const pinnedVersion =
+        pol.confluencePageId === cleanId && pol.confluencePageVersion !== undefined
+          ? pol.confluencePageVersion
+          : page.version;
+      const driftDetected = page.version > pinnedVersion;
+      pol.confluencePageId = page.id;
+      pol.confluencePageTitle = page.title;
+      pol.confluencePageVersion = pinnedVersion;
+      pol.confluenceLiveVersion = page.version;
+      pol.updatedAt = new Date().toISOString();
+      await this.repo.saveState(caller.cloudId, state);
+      return { policy: pol, pageVersion: pinnedVersion, driftDetected };
+    }
+
     const pageVersion = pol.confluencePageVersion ?? 1;
-    const driftDetected = cleanId.toLowerCase().includes('drift');
     pol.confluencePageId = cleanId;
-    pol.confluencePageTitle = `Confluence Policy (${cleanId})`;
+    pol.confluencePageTitle = `Confluence Page ${cleanId}`;
     pol.confluencePageVersion = pageVersion;
-    pol.confluenceLiveVersion = driftDetected ? pageVersion + 1 : pageVersion;
+    pol.confluenceLiveVersion = pageVersion;
     pol.updatedAt = new Date().toISOString();
     await this.repo.saveState(caller.cloudId, state);
-    return { policy: pol, pageVersion, driftDetected };
+    return { policy: pol, pageVersion, driftDetected: false };
   }
 
   async requestGovernedAction(
@@ -846,27 +878,45 @@ export class AegisGovernanceService {
     const state = await this.repo.loadState(caller.cloudId);
     const ts = new Date().toISOString();
 
-    if (this.jira && projectKeys.length > 0) {
-      const live = await this.jira.searchProjectIssues(projectKeys, false);
-      if (live.nodes.length > 0) {
+    if (this.jira) {
+      const discovered = await this.jira.listProjects();
+      const targetKeys =
+        projectKeys.length > 0
+          ? projectKeys.map((k) => k.trim().toUpperCase()).filter(Boolean)
+          : discovered.map((p) => p.key);
+
+      if (targetKeys.length > 0) {
+        const live = await this.jira.searchProjectIssues(targetKeys, false);
         state.nodes = live.nodes;
         state.edges = live.edges;
         state.demoMode = false;
+
+        const nameByKey = new Map(discovered.map((p) => [p.key, p.name]));
+        state.coverage = targetKeys.map((key) => ({
+          projectKey: key,
+          projectName: nameByKey.get(key) ?? key,
+          syncedNodes: live.nodes.filter((n) => n.projectKey === key).length,
+          activePolicies: state.policies.filter(
+            (p) => p.lifecycleStatus === 'PUBLISHED' && p.scope.projectKeys.includes(key)
+          ).length,
+          gatewayTier: 'DETECTIVE' as const,
+          radarTier: 'DETECTIVE' as const,
+          workflowValidatorActive: false,
+          confluenceLinked: state.policies.some(
+            (p) => Boolean(p.confluencePageId) && p.scope.projectKeys.includes(key)
+          ),
+          lastSyncedAt: ts,
+        }));
       }
     }
 
     state.lastSyncedAt = ts;
-    for (const cov of state.coverage) {
-      if (projectKeys.length === 0 || projectKeys.includes(cov.projectKey)) {
-        cov.lastSyncedAt = ts;
-      }
-    }
     await this.repo.saveState(caller.cloudId, state);
     return {
       syncedNodes: state.nodes.length,
       syncedEdges: state.edges.length,
       durationMs: Math.max(1, Date.now() - start),
-      findingsOpened: 0,
+      findingsOpened: state.findings.filter((f) => f.status === 'OPEN').length,
     };
   }
 

@@ -3,6 +3,7 @@
 
 import Resolver from '@forge/resolver';
 import { z } from 'zod';
+import { ForgeConfluenceGateway } from './adapters/confluence';
 import { ForgeJiraGateway } from './adapters/jira';
 import { ForgeKvsRepository } from './adapters/storage-kvs/forge-kvs-repo';
 import { AegisGovernanceService, AegisServiceError, type CallerContext } from './application/governance-service';
@@ -27,7 +28,7 @@ function makeContext(req: { context?: Record<string, unknown> }): CallerContext 
 }
 
 function makeService(cloudId: string) {
-  return new AegisGovernanceService(repo, new ForgeJiraGateway(cloudId));
+  return new AegisGovernanceService(repo, new ForgeJiraGateway(cloudId), new ForgeConfluenceGateway());
 }
 
 async function wrap<T>(fn: () => Promise<T>): Promise<ApiResponse<T>> {
