@@ -40,7 +40,8 @@ export function PolicyStudioPage({
   const [selected, setSelected] = useState<Policy | null>(null);
   const [showBuilder, setShowBuilder] = useState(false);
   const [confluenceInput, setConfluenceInput] = useState('');
-  const [linkStatus, setLinkStatus] = useState<{ driftDetected: boolean; message: string } | null>(null);
+  const [linking, setLinking] = useState(false);
+  const [linkStatus, setLinkStatus] = useState<{ kind: 'ok' | 'drift' | 'error'; message: string } | null>(null);
 
   const [slug, setSlug] = useState('POL-SEC-GATE-001');
   const [name, setName] = useState('Blocking Dependency Completion Gate');
@@ -295,28 +296,52 @@ export function PolicyStudioPage({
                     <PrimaryButton
                       variant="secondary"
                       size="sm"
-                      disabled={!confluenceInput.trim()}
+                      disabled={linking || !confluenceInput.trim()}
                       onClick={async () => {
                         const pageId = confluenceInput.trim();
                         if (!pageId) return;
-                        const res = await onLinkConfluence(activePolicy.id, pageId);
-                        setLinkStatus({
-                          driftDetected: res.driftDetected,
-                          message: res.driftDetected
-                            ? `Linked ${pageId} (v${res.pageVersion}) — live Confluence drift detected!`
-                            : `Linked ${pageId} (v${res.pageVersion}) — in sync.`,
-                        });
-                        setConfluenceInput('');
+                        setLinking(true);
+                        setLinkStatus(null);
+                        try {
+                          const res = await onLinkConfluence(activePolicy.id, pageId);
+                          setLinkStatus({
+                            kind: res.driftDetected ? 'drift' : 'ok',
+                            message: res.driftDetected
+                              ? `Linked ${pageId} (v${res.pageVersion}) — live Confluence drift detected!`
+                              : `Linked ${pageId} (v${res.pageVersion}) — in sync.`,
+                          });
+                          setConfluenceInput('');
+                        } catch (err) {
+                          setLinkStatus({
+                            kind: 'error',
+                            message: err instanceof Error ? err.message : 'Failed to link Confluence page.',
+                          });
+                        } finally {
+                          setLinking(false);
+                        }
                       }}
                     >
                       <Link2 className="h-3.5 w-3.5" />
-                      Link Page
+                      {linking ? 'Linking...' : 'Link Page'}
                     </PrimaryButton>
                   </div>
                   {linkStatus && (
                     <div
-                      className="text-[11px]"
-                      style={{ color: linkStatus.driftDetected ? 'var(--sem-review-fg)' : 'var(--sem-allow-fg)' }}
+                      className="rounded-xl px-3 py-2 text-[11px]"
+                      style={{
+                        backgroundColor:
+                          linkStatus.kind === 'error'
+                            ? 'var(--sem-block-bg)'
+                            : linkStatus.kind === 'drift'
+                              ? 'var(--sem-review-bg)'
+                              : 'var(--sem-allow-bg)',
+                        color:
+                          linkStatus.kind === 'error'
+                            ? 'var(--sem-block-fg)'
+                            : linkStatus.kind === 'drift'
+                              ? 'var(--sem-review-fg)'
+                              : 'var(--sem-allow-fg)',
+                      }}
                     >
                       {linkStatus.message}
                     </div>
