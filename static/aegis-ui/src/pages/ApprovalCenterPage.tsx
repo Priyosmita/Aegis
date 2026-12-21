@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { AlertTriangle, CheckCircle2, Lock, XCircle } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Loader2, Lock, XCircle } from 'lucide-react';
 import type { ActionRequest, BootstrapContext } from '@shared/types';
 import {
   EmptyState,
@@ -25,19 +25,27 @@ export function ApprovalCenterPage({
   const [tab, setTab] = useState<'PENDING' | 'APPROVED' | 'STALE' | 'ALL'>('PENDING');
   const [rationales, setRationales] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
+  const [deciding, setDeciding] = useState<{ id: string; decision: 'APPROVED' | 'REJECTED' } | null>(null);
 
   const items = requests.flatMap((req) => req.approvals.map((appr) => ({ req, appr })));
   const filtered = items.filter(({ appr }) => (tab === 'ALL' ? true : appr.decision === tab));
 
   const handleDecision = async (approvalId: string, decision: 'APPROVED' | 'REJECTED') => {
     setError(null);
-    const note =
-      rationales[approvalId]?.trim() ||
-      (decision === 'APPROVED'
-        ? 'Verified all governance gates via live Butterfly evidence.'
-        : 'Rejected due to unresolved risk.');
-    const res = await onDecideApproval(approvalId, decision, note);
-    if (!res.ok) setError(res.message ?? 'Approval decision rejected by server.');
+    setDeciding({ id: approvalId, decision });
+    try {
+      const note =
+        rationales[approvalId]?.trim() ||
+        (decision === 'APPROVED'
+          ? 'Verified all governance gates via live Butterfly evidence.'
+          : 'Rejected due to unresolved risk.');
+      const res = await onDecideApproval(approvalId, decision, note);
+      if (!res.ok) setError(res.message ?? 'Approval decision rejected by server.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Approval decision failed.');
+    } finally {
+      setDeciding(null);
+    }
   };
 
   return (
@@ -138,13 +146,41 @@ export function ApprovalCenterPage({
                           placeholder="Approval / rejection rationale (recorded in Evidence Ledger)..."
                           className="flex-1 min-w-[240px]"
                         />
-                        <PrimaryButton variant="accent" size="sm" onClick={() => handleDecision(appr.id, 'APPROVED')}>
-                          <CheckCircle2 className="h-3.5 w-3.5" />
-                          Approve Action
+                        <PrimaryButton
+                          variant="accent"
+                          size="sm"
+                          disabled={deciding?.id === appr.id}
+                          onClick={() => void handleDecision(appr.id, 'APPROVED')}
+                        >
+                          {deciding?.id === appr.id && deciding.decision === 'APPROVED' ? (
+                            <>
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                              Approving...
+                            </>
+                          ) : (
+                            <>
+                              <CheckCircle2 className="h-3.5 w-3.5" />
+                              Approve Action
+                            </>
+                          )}
                         </PrimaryButton>
-                        <PrimaryButton variant="danger" size="sm" onClick={() => handleDecision(appr.id, 'REJECTED')}>
-                          <XCircle className="h-3.5 w-3.5" />
-                          Reject
+                        <PrimaryButton
+                          variant="danger"
+                          size="sm"
+                          disabled={deciding?.id === appr.id}
+                          onClick={() => void handleDecision(appr.id, 'REJECTED')}
+                        >
+                          {deciding?.id === appr.id && deciding.decision === 'REJECTED' ? (
+                            <>
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                              Rejecting...
+                            </>
+                          ) : (
+                            <>
+                              <XCircle className="h-3.5 w-3.5" />
+                              Reject
+                            </>
+                          )}
                         </PrimaryButton>
                       </div>
                     </div>

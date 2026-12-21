@@ -825,9 +825,51 @@ export class AegisGovernanceService {
     }
   }
 
-  async runRadarScanNow(caller: CallerContext): Promise<{ scannedNodes: number }> {
+  async runRadarScanNow(caller: CallerContext): Promise<{ scannedNodes: number; invalidatedCount: number }> {
     const state = await this.repo.loadState(caller.cloudId);
-    return { scannedNodes: state.nodes.length };
+    let scannedNodes = 0;
+    let invalidatedCount = 0;
+
+    if (this.jira) {
+      // Refresh live Jira status for all dependencies watched by active approvals (plus synced nodes up to 25)
+      const watchedKeys = new Set<string>();
+      for (const req of state.actionRequests) {
+        if (req.status === 'APPROVED' || req.status === 'PENDING_APPROVAL') {
+          watchedKeys.add(req.targetExternalKey);
+          for (const a of req.approvals) {
+            for (const dep of a.evidenceDependencyKeys) watchedKeys.add(dep);
+          }
+        }
+      }
+      for (const n of state.nodes.slice(0, 25)) {
+        watchedKeys.add(n.externalKey);
+      }
+
+      for (const key of watchedKeys) {
+        const live = await this.jira.fetchIssueStatus(key, false).catch(() => null);
+        if (!live) continue;
+        scannedNodes += 1;
+        const stored = state.nodes.find((n) => n.externalKey === key);
+        const statusChanged =
+          !stored ||
+          stored.statusName !== live.statusName ||
+          stored.statusCategory !== live.statusCategory;
+        if (statusChanged || live.statusCategory !== 'done') {
+          const res = await this.handleJiraStatusChange(
+            caller.cloudId,
+            `radar-sweep-${key}-${live.statusName}-${Date.now()}`,
+            key,
+            live.statusName,
+            live.statusCategory
+          );
+          invalidatedCount += res.invalidatedCount;
+        }
+      }
+    } else {
+      scannedNodes = state.nodes.length;
+    }
+
+    return { scannedNodes, invalidatedCount };
   }
 
   async queryLedger(caller: CallerContext): Promise<LedgerEntry[]> {

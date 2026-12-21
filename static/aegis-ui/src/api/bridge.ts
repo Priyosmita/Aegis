@@ -204,10 +204,10 @@ export const aegisBridge = {
   },
 
   runRadarScanNow(projectKeys?: string[]) {
-    return invokeBridgeOrFallback<{ scannedNodes: number }>(
+    return invokeBridgeOrFallback<{ scannedNodes: number; invalidatedCount?: number }>(
       'runRadarScanNow',
       projectKeys ? { projectKeys } : {},
-      () => ({ scannedNodes: 0 })
+      () => ({ scannedNodes: 0, invalidatedCount: 0 })
     );
   },
 

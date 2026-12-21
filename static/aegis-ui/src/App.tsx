@@ -178,8 +178,10 @@ export function App() {
         return (
           <IntegrityRadarPage
             findings={findings}
-            onScanNow={() => {
-              void aegisBridge.runRadarScanNow().then(() => refresh());
+            onScanNow={async () => {
+              const res = await aegisBridge.runRadarScanNow();
+              refresh();
+              return res;
             }}
             onAcknowledge={(id) => {
               void aegisBridge.acknowledgeFinding(id).then(() => refresh());

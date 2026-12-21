@@ -19,14 +19,31 @@ export function IntegrityRadarPage({
   onInspectButterflyInNewTab,
 }: {
   findings: IntegrityFinding[];
-  onScanNow: () => void;
+  onScanNow: () => Promise<{ scannedNodes: number; invalidatedCount?: number }>;
   onAcknowledge: (id: string) => void;
   onInspectButterflyInNewTab: (issueKey: string) => void;
 }) {
   const [selected, setSelected] = useState<IntegrityFinding | null>(null);
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'OPEN' | 'RESOLVED'>('ALL');
+  const [scanning, setScanning] = useState(false);
+  const [scanMsg, setScanMsg] = useState<string | null>(null);
 
   const visible = findings.filter((f) => (statusFilter === 'ALL' ? true : f.status === statusFilter));
+
+  const handleScan = async () => {
+    setScanning(true);
+    setScanMsg(null);
+    try {
+      const res = await onScanNow();
+      setScanMsg(
+        `Scanned ${res.scannedNodes} live Jira issue(s) — ${res.invalidatedCount ?? 0} approval(s) invalidated.`
+      );
+    } catch (err) {
+      setScanMsg(err instanceof Error ? err.message : 'Radar scan failed.');
+    } finally {
+      setScanning(false);
+    }
+  };
 
   return (
     <div className="space-y-4">
@@ -45,13 +62,21 @@ export function IntegrityRadarPage({
                 { value: 'RESOLVED', label: 'RESOLVED', count: findings.filter((f) => f.status === 'RESOLVED').length },
               ]}
             />
-            <PrimaryButton variant="primary" size="sm" onClick={onScanNow}>
-              <RefreshCw className="h-3.5 w-3.5" />
-              Reconcile Now
+            <PrimaryButton variant="primary" size="sm" disabled={scanning} onClick={handleScan}>
+              <RefreshCw className={`h-3.5 w-3.5 ${scanning ? 'animate-spin' : ''}`} />
+              {scanning ? 'Scanning Jira...' : 'Reconcile Now'}
             </PrimaryButton>
           </div>
         }
       >
+        {scanMsg && (
+          <div
+            className="mb-3 rounded-2xl px-4 py-2 text-[11.5px]"
+            style={{ backgroundColor: 'var(--bg-inset)', border: '1px solid var(--border-subtle)', color: 'var(--text-secondary)' }}
+          >
+            {scanMsg}
+          </div>
+        )}
         {visible.length === 0 ? (
           <EmptyState
             title="All Organizational Commitments Valid"
