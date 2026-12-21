@@ -244,13 +244,15 @@ export class AegisGovernanceService {
   ): Promise<{ policy: Policy }> {
     const state = await this.repo.loadState(caller.cloudId);
     const ts = new Date().toISOString();
+    const linkedKey = input.linkedProjectKey.trim().toUpperCase();
+    const targetProj = input.projectKey.trim().toUpperCase();
     const ast: Policy['ast'] = input.requireSoD
       ? { op: 'REQUIRES_INDEPENDENT_APPROVAL', roles: ['SECURITY_REVIEWER'], minApprovers: 1 }
       : {
           op: 'ALL_LINKED_MATCH',
           edgeTypes: ['BLOCKS', 'DEPENDS_ON'],
           direction: 'INCOMING',
-          filterProjectKeys: [input.linkedProjectKey.toUpperCase()],
+          filterProjectKeys: linkedKey ? [linkedKey] : undefined,
           maxDepth: 3,
           predicate: { statusCategoryIn: ['done'] },
         };
@@ -266,10 +268,10 @@ export class AegisGovernanceService {
       currentVersion: 1,
       lifecycleStatus: 'DRAFT',
       scope: {
-        projectKeys: [input.projectKey.trim().toUpperCase()],
-        issueTypes: ['Release', 'Story'],
-        actionTypes: ['JIRA_TRANSITION_ISSUE'],
-        targetStatuses: [input.targetStatus.trim()],
+        projectKeys: targetProj ? [targetProj] : [],
+        issueTypes: [],
+        actionTypes: ['JIRA_TRANSITION_ISSUE', 'JIRA_APPROVE_RELEASE', 'JIRA_CLOSE_INCIDENT'],
+        targetStatuses: input.targetStatus.trim() ? [input.targetStatus.trim()] : [],
       },
       ast,
       requiredApproverRoles: input.requireSoD ? ['SECURITY_REVIEWER'] : [],

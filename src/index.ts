@@ -143,9 +143,9 @@ resolver.define('savePolicyDraft', (req) =>
       enforcement: z.enum(['MANDATORY', 'ADVISORY']),
       onFailure: z.enum(['BLOCK', 'REVIEW']),
       onUnknown: z.enum(['BLOCK', 'REVIEW']),
-      projectKey: z.string().min(1),
-      targetStatus: z.string().min(1),
-      linkedProjectKey: z.string().default('SEC'),
+      projectKey: z.string().default(''),
+      targetStatus: z.string().default(''),
+      linkedProjectKey: z.string().default(''),
       requireSoD: z.boolean().default(false),
     });
     const parsed = schema.parse(req.payload ?? {});
