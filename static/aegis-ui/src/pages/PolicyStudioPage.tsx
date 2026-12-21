@@ -61,7 +61,7 @@ export function PolicyStudioPage({
       name,
       description,
       enforcement,
-      onFailure,
+      onFailure: requireSoD ? 'REVIEW' : onFailure,
       onUnknown,
       projectKey,
       targetStatus,

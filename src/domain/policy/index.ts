@@ -325,7 +325,12 @@ export function evaluatePolicy(policy: Policy, ctx: PolicyEvaluationContext): Po
   let verdictContribution: PolicyEvaluationResult['verdictContribution'] = 'ALLOW';
 
   if (evaluated.value === 'FALSE') {
-    verdictContribution = policy.enforcement === 'MANDATORY' ? policy.onFailure : 'REVIEW';
+    verdictContribution =
+      policy.ast.op === 'REQUIRES_INDEPENDENT_APPROVAL'
+        ? 'REVIEW'
+        : policy.enforcement === 'MANDATORY'
+          ? policy.onFailure
+          : 'REVIEW';
   } else if (evaluated.value === 'UNKNOWN') {
     // Fail-closed invariant: MANDATORY UNKNOWN can NEVER produce ALLOW.
     if (policy.enforcement === 'MANDATORY') {

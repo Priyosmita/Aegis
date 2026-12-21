@@ -263,7 +263,7 @@ export class AegisGovernanceService {
       name: input.name.trim(),
       description: input.description.trim(),
       enforcement: input.enforcement,
-      onFailure: input.onFailure,
+      onFailure: input.requireSoD ? 'REVIEW' : input.onFailure,
       onUnknown: input.onUnknown,
       currentVersion: 1,
       lifecycleStatus: 'DRAFT',
