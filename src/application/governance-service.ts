@@ -144,6 +144,73 @@ export class AegisGovernanceService {
     };
   }
 
+  // Consolidated single-read workspace snapshot (replaces 10 parallel UI queries -> 90% fewer KVS reads)
+  async getWorkspaceSnapshot(caller: CallerContext, rootKey = '') {
+    const state = await this.repo.loadState(caller.cloudId);
+    if (rootKey) {
+      await this.ensureNodeLoaded(state, rootKey);
+    }
+    if (state.agents.length === 0) {
+      state.agents.push({
+        agentId: 'aegis-guardian',
+        displayName: 'AEGIS Guardian (Forge Rovo Agent)',
+        channel: 'ROVO_NATIVE',
+        status: 'ACTIVE',
+        allowedActionTypes: ['JIRA_TRANSITION_ISSUE', 'JIRA_APPROVE_RELEASE', 'JIRA_CLOSE_INCIDENT'],
+        maxRequestsPerMinute: 10,
+        requestsLastHour: state.actionRequests.filter((r) => r.agentId === 'aegis-guardian').length,
+        blockedLastHour: state.actionRequests.filter((r) => r.agentId === 'aegis-guardian' && r.status === 'BLOCKED').length,
+        lastActiveAt: new Date().toISOString(),
+      });
+      await this.repo.saveState(caller.cloudId, state);
+    }
+
+    const roles = this.resolveCallerRoles(state, caller.accountId);
+    const openFindings = state.findings.filter((f) => f.status === 'OPEN' || f.status === 'ACKNOWLEDGED');
+    const resolvedRoot =
+      (rootKey && state.nodes.some((n) => n.externalKey === rootKey) ? rootKey : undefined) ??
+      state.nodes[0]?.externalKey ??
+      '';
+
+    const subgraph: SubgraphView = resolvedRoot
+      ? traverseSubgraph(state.nodes, state.edges, resolvedRoot, { direction: 'BOTH', maxDepth: 4 })
+      : { rootId: '', nodes: [], edges: [], cycles: [], truncated: false, redactedCount: 0, staleCount: 0 };
+
+    return {
+      bootstrap: {
+        callerAccountId: caller.accountId,
+        callerDisplayName: caller.displayName ?? caller.accountId,
+        callerRoles: roles,
+        moduleKey: caller.moduleKey ?? 'aegis-global-page',
+        issueKey: caller.issueKey,
+        governedProjects: state.coverage.map((c) => c.projectKey),
+        demoMode: state.demoMode,
+        bridgeMode: 'FORGE_LIVE' as const,
+        lastSyncedAt: state.lastSyncedAt,
+      },
+      metrics: {
+        openCriticalFindings: openFindings.filter((f) => f.severity === 'CRITICAL').length,
+        openTotalFindings: openFindings.length,
+        pendingApprovals: state.actionRequests.filter((r) => r.status === 'PENDING_APPROVAL').length,
+        staleApprovals: state.actionRequests.filter((r) => r.status === 'STALE').length,
+        governedNodes: state.nodes.length,
+        publishedPolicies: state.policies.filter((p) => p.lifecycleStatus === 'PUBLISHED').length,
+        blockedExecutions24h: state.ledger.filter((e) => e.eventType === 'EXECUTION_BLOCKED').length,
+        ledgerChainValid: verifyHashChain(state.ledger).valid,
+        ledgerCount: state.ledger.length,
+        recentLedger: [...state.ledger].reverse().slice(0, 8),
+      },
+      subgraph,
+      policies: state.policies,
+      actionRequests: state.actionRequests,
+      findings: state.findings,
+      ledger: state.ledger,
+      agents: state.agents,
+      roleAssignments: state.roleAssignments,
+      coverage: state.coverage,
+    };
+  }
+
   async getOverviewMetrics(caller: CallerContext): Promise<OverviewMetrics> {
     const state = await this.repo.loadState(caller.cloudId);
     const openFindings = state.findings.filter((f) => f.status === 'OPEN' || f.status === 'ACKNOWLEDGED');

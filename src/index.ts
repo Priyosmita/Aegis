@@ -67,6 +67,15 @@ async function wrap<T>(fn: () => Promise<T>): Promise<ApiResponse<T>> {
   }
 }
 
+resolver.define('getWorkspaceSnapshot', (req) =>
+  wrap(() => {
+    const schema = z.object({ rootKey: z.string().default('') });
+    const parsed = schema.parse(req.payload ?? {});
+    const caller = makeContext(req);
+    return makeService(caller.cloudId).getWorkspaceSnapshot(caller, parsed.rootKey);
+  })
+);
+
 resolver.define('getBootstrapContext', (req) =>
   wrap(() => {
     const caller = makeContext(req);

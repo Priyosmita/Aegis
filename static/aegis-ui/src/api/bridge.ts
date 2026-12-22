@@ -89,7 +89,49 @@ const notInForgeError = () => {
   throw new Error('FORGE_BRIDGE_REQUIRED: Open AEGIS inside Jira Cloud to invoke live backend resolvers.');
 };
 
+export interface WorkspaceSnapshot {
+  bootstrap: BootstrapContext;
+  metrics: OverviewMetrics;
+  subgraph: SubgraphView;
+  policies: Policy[];
+  actionRequests: ActionRequest[];
+  findings: IntegrityFinding[];
+  ledger: LedgerEntry[];
+  agents: AgentProfile[];
+  roleAssignments: GovernanceRoleAssignment[];
+  coverage: ProjectCoverage[];
+}
+
 export const aegisBridge = {
+  getWorkspaceSnapshot(moduleKey: BootstrapContext['moduleKey'] = 'aegis-global-page', issueKey = '') {
+    return invokeBridgeOrFallback<WorkspaceSnapshot>(
+      'getWorkspaceSnapshot',
+      { moduleKey, rootKey: issueKey },
+      () => ({
+        bootstrap: {
+          callerAccountId: '',
+          callerDisplayName: 'Outside Jira',
+          callerRoles: ['AUDITOR'],
+          moduleKey,
+          issueKey: issueKey || undefined,
+          governedProjects: [],
+          demoMode: false,
+          bridgeMode: 'FORGE_LIVE',
+          lastSyncedAt: '',
+        },
+        metrics: EMPTY_METRICS,
+        subgraph: EMPTY_SUBGRAPH,
+        policies: [],
+        actionRequests: [],
+        findings: [],
+        ledger: [],
+        agents: [],
+        roleAssignments: [],
+        coverage: [],
+      })
+    );
+  },
+
   getBootstrapContext(moduleKey: BootstrapContext['moduleKey'] = 'aegis-global-page', issueKey?: string) {
     return invokeBridgeOrFallback<BootstrapContext>(
       'getBootstrapContext',

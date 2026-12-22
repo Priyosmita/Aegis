@@ -1,5 +1,5 @@
-// TanStack Query hook aggregating all live AEGIS read queries via aegisBridge.
-// Zero mock data — starts with clean empty defaults until Forge backend responds.
+// TanStack Query hook fetching the entire AEGIS workspace in ONE consolidated resolver call.
+// Cuts Forge KVS reads and resolver invocations by 10x compared to separate per-resource queries.
 
 import { useCallback } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -53,70 +53,26 @@ export function useAegisData(
     lastSyncedAt: '',
   };
 
-  const bootstrapQuery = useQuery({
-    queryKey: [...AEGIS_QUERY_KEY, 'bootstrap', moduleKey, issueKey],
-    queryFn: () => aegisBridge.getBootstrapContext(moduleKey, issueKey || undefined),
+  const snapshotQuery = useQuery({
+    queryKey: [...AEGIS_QUERY_KEY, 'snapshot', moduleKey, issueKey],
+    queryFn: () => aegisBridge.getWorkspaceSnapshot(moduleKey, issueKey),
   });
 
-  const metricsQuery = useQuery({
-    queryKey: [...AEGIS_QUERY_KEY, 'metrics'],
-    queryFn: () => aegisBridge.getOverviewMetrics(),
-  });
-
-  const subgraphQuery = useQuery({
-    queryKey: [...AEGIS_QUERY_KEY, 'subgraph', issueKey],
-    queryFn: () => aegisBridge.getGraphSubgraph(issueKey),
-  });
-
-  const policiesQuery = useQuery({
-    queryKey: [...AEGIS_QUERY_KEY, 'policies'],
-    queryFn: () => aegisBridge.listPolicies(),
-  });
-
-  const approvalsQuery = useQuery({
-    queryKey: [...AEGIS_QUERY_KEY, 'approvals'],
-    queryFn: () => aegisBridge.listApprovals(),
-  });
-
-  const findingsQuery = useQuery({
-    queryKey: [...AEGIS_QUERY_KEY, 'findings'],
-    queryFn: () => aegisBridge.listIntegrityFindings(),
-  });
-
-  const ledgerQuery = useQuery({
-    queryKey: [...AEGIS_QUERY_KEY, 'ledger'],
-    queryFn: () => aegisBridge.queryEvidenceLedger(),
-  });
-
-  const agentActivityQuery = useQuery({
-    queryKey: [...AEGIS_QUERY_KEY, 'agents'],
-    queryFn: () => aegisBridge.listAgentActivity(),
-  });
-
-  const rolesQuery = useQuery({
-    queryKey: [...AEGIS_QUERY_KEY, 'roles'],
-    queryFn: () => aegisBridge.listRoleAssignments(),
-  });
-
-  const coverageQuery = useQuery({
-    queryKey: [...AEGIS_QUERY_KEY, 'coverage'],
-    queryFn: () => aegisBridge.getCoverageMap(),
-  });
-
-  const subgraph = subgraphQuery.data ?? EMPTY_SUBGRAPH;
+  const data = snapshotQuery.data;
+  const subgraph = data?.subgraph ?? EMPTY_SUBGRAPH;
 
   return {
-    bootstrap: bootstrapQuery.data ?? emptyBootstrap,
-    metrics: metricsQuery.data ?? EMPTY_METRICS,
+    bootstrap: data?.bootstrap ?? emptyBootstrap,
+    metrics: data?.metrics ?? EMPTY_METRICS,
     subgraph,
     nodes: subgraph.nodes,
-    policies: policiesQuery.data ?? [],
-    actionRequests: approvalsQuery.data ?? [],
-    findings: findingsQuery.data ?? [],
-    ledger: ledgerQuery.data ?? [],
-    agents: agentActivityQuery.data?.agents ?? [],
-    roleAssignments: rolesQuery.data ?? [],
-    coverage: coverageQuery.data?.projects ?? [],
+    policies: data?.policies ?? [],
+    actionRequests: data?.actionRequests ?? [],
+    findings: data?.findings ?? [],
+    ledger: data?.ledger ?? [],
+    agents: data?.agents ?? [],
+    roleAssignments: data?.roleAssignments ?? [],
+    coverage: data?.coverage ?? [],
     invalidateAll,
   };
 }

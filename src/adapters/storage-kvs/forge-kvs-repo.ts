@@ -1,23 +1,44 @@
 // Forge KVS Repository Adapter (uses @forge/kvs).
-// Implements AegisRepository behind clean port interfaces so Forge SQL can be dropped in
-// without changing any domain or application service code.
+// Includes warm-container read caching (invalidated on write) to minimize KVS read quota usage.
 
 import { kvs } from '@forge/kvs';
 import { buildEmptyAegisState, type AegisRepository, type AegisStoreState } from '../../domain/ports';
 
 const stateKey = (cloudId: string) => `aegis:state:${cloudId}`;
+const CACHE_TTL_MS = 15_000;
+
+const warmStateCache = new Map<string, { state: AegisStoreState; expiresAt: number }>();
 
 export class ForgeKvsRepository implements AegisRepository {
   async loadState(cloudId: string): Promise<AegisStoreState> {
+    const cached = warmStateCache.get(cloudId);
+    if (cached && cached.expiresAt > Date.now()) {
+      return structuredClone(cached.state);
+    }
+
     const saved = (await kvs.get(stateKey(cloudId))) as AegisStoreState | undefined;
-    if (saved && !saved.demoMode) return saved;
+    if (saved && !saved.demoMode) {
+      warmStateCache.set(cloudId, { state: structuredClone(saved), expiresAt: Date.now() + CACHE_TTL_MS });
+      return saved;
+    }
+
     const empty = buildEmptyAegisState(cloudId);
-    await kvs.set(stateKey(cloudId), empty);
+    await this.saveState(cloudId, empty);
     return empty;
   }
 
   async saveState(cloudId: string, state: AegisStoreState): Promise<void> {
-    await kvs.set(stateKey(cloudId), state);
+    // Keep KVS document compact to protect Forge storage/read quotas
+    const trimmed: AegisStoreState = {
+      ...state,
+      nodes: state.nodes.slice(0, 100),
+      edges: state.edges.slice(0, 200),
+      actionRequests: state.actionRequests.slice(0, 50),
+      findings: state.findings.slice(0, 50),
+      ledger: state.ledger.slice(-150),
+    };
+    await kvs.set(stateKey(cloudId), trimmed);
+    warmStateCache.set(cloudId, { state: structuredClone(trimmed), expiresAt: Date.now() + CACHE_TTL_MS });
   }
 
   async acquireLease(key: string, ttlSeconds: number): Promise<boolean> {
