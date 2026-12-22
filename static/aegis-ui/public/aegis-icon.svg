@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="aegisBg" x1="6" y1="4" x2="58" y2="60" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1E1B2E" />
+      <stop offset="100%" stop-color="#0E0F14" />
+    </linearGradient>
+    <linearGradient id="aegisStroke" x1="8" y1="6" x2="56" y2="58" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#C4B5FD" stop-opacity="0.85" />
+      <stop offset="100%" stop-color="#818CF8" stop-opacity="0.35" />
+    </linearGradient>
+    <linearGradient id="aegisCore" x1="20" y1="16" x2="44" y2="48" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#DDD6FE" />
+      <stop offset="100%" stop-color="#A78BFA" />
+    </linearGradient>
+  </defs>
+
+  <!-- Obsidian Squircle Base -->
+  <rect x="3" y="3" width="58" height="58" rx="16" fill="url(#aegisBg)" stroke="url(#aegisStroke)" stroke-width="2.2" />
+
+  <!-- Outer Interlocking Governance Lattice -->
+  <path
+    d="M32 13L49 23V41L32 51L15 41V23L32 13Z"
+    stroke="#C4B5FD"
+    stroke-opacity="0.35"
+    stroke-width="1.8"
+    stroke-linejoin="round"
+  />
+
+  <!-- Cross-Project Dependency Axes -->
+  <path d="M32 14V24M32 40V50M16 24L25 29M39 35L48 40M48 24L39 29M25 35L16 40" stroke="#A78BFA" stroke-opacity="0.65" stroke-width="2" stroke-linecap="round" />
+
+  <!-- Four Corner Commitment Nodes -->
+  <circle cx="32" cy="14" r="3.2" fill="#E9D5FF" />
+  <circle cx="48" cy="24" r="2.8" fill="#C4B5FD" />
+  <circle cx="48" cy="40" r="2.8" fill="#818CF8" />
+  <circle cx="32" cy="50" r="3.2" fill="#818CF8" />
+  <circle cx="16" cy="40" r="2.8" fill="#A78BFA" />
+  <circle cx="16" cy="24" r="2.8" fill="#C4B5FD" />
+
+  <!-- Central Deterministic Keystone Prism -->
+  <path
+    d="M32 22.5L40.5 27.5V36.5L32 41.5L23.5 36.5V27.5L32 22.5Z"
+    fill="url(#aegisCore)"
+  />
+  <circle cx="32" cy="32" r="3.2" fill="#0E0F14" />
+</svg>
